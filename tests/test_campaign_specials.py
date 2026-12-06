@@ -352,6 +352,22 @@ def test_robot_boss_rocket_charge_resolves_after_two_boss_actions():
     assert boss.is_alive
 
 
+def test_robot_boss_ai_never_offers_zero_damage_basic_attack():
+    manager = BattleSessions()
+    session = manager.create(94004, 10, [
+        {"name": "Шелли", "base_health": 285, "base_attack": 32, "level": 1},
+    ])
+    boss = next(u for u in session.battle.get_alive_units("enemy")
+                if u.fighter_name == "Робот-босс")
+    options = manager._enemy_special_options(session.battle, boss)
+    assert options
+    assert all(option.kind == "ability" for option in options)
+    assert {option.ability_id for option in options} == {
+        "robot_boss_rockets",
+        "robot_boss_summon",
+    }
+
+
 def test_robot_boss_can_summon_a_60_hp_shooter_next_to_it():
     manager = BattleSessions()
     session = manager.create(94002, 10, [
