@@ -12,6 +12,11 @@ ALTER TABLE player_fighters
     ADD CONSTRAINT uq_player_fighters_owner
     UNIQUE (user_id, player_fighter_id);
 
+ALTER TABLE battle_units
+    ADD CONSTRAINT fk_battle_units_player_fighter_owner
+    FOREIGN KEY (user_id, player_fighter_id)
+    REFERENCES player_fighters (user_id, player_fighter_id);
+
 ALTER TABLE player_fighters
     ADD CONSTRAINT uq_player_fighters_id_fighter
     UNIQUE (player_fighter_id, fighter_id);
