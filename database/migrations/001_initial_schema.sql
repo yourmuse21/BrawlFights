@@ -251,10 +251,7 @@ CREATE TABLE IF NOT EXISTS battle_units (
         REFERENCES battle_participants(battle_id, participant_id),
 
     FOREIGN KEY (participant_id, user_id)
-        REFERENCES battle_participants(participant_id, user_id),
-
-    FOREIGN KEY (user_id, player_fighter_id)
-        REFERENCES player_fighters(user_id, player_fighter_id)
+        REFERENCES battle_participants(participant_id, user_id)
 );
 
 

@@ -162,7 +162,8 @@ class CampaignSpecialTests(unittest.TestCase):
         self.assertNotIn("stun", poco.effects)
         self.assertEqual(result.affected_target_ids, (1, 2))
 
-    def test_frank_super_charges_three_rounds_then_hits_target_and_enemy_behind(self):
+    def test_frank_super_randomly_selects_a_column_and_hits_its_frontline(self):
+        from unittest.mock import patch
         from game.abilities import advance_delayed_events
         battle = Battle()
         frank = BattleUnit(1, "Фрэнк", "player", 1, 500, 50)
@@ -170,11 +171,15 @@ class CampaignSpecialTests(unittest.TestCase):
         b = BattleUnit(3, "B", "enemy", 17, 200, 20)
         c = BattleUnit(4, "C", "enemy", 21, 200, 20)
         battle.add_unit(frank); battle.add_unit(a); battle.add_unit(b); battle.add_unit(c)
-        result = create_frank_super(40)(battle, 1, 2)
-        self.assertEqual(result.affected_target_ids, (2,))
+        # Враги занимают две колонки. Выбираем первую; Фрэнк бьёт
+        # переднего врага в ней (C), а затем врага за ним (A).
+        with patch("game.abilities.random.choice", return_value=0):
+            result = create_frank_super(40)(battle, 1, 2)
+        self.assertEqual(result.affected_target_ids, (4,))
         for _ in range(3): advance_delayed_events(battle)
         self.assertEqual(a.current_health, 160)
         self.assertEqual(c.current_health, 160)
+        self.assertEqual(b.current_health, 200)
         self.assertIn("stun", a.effects)
         self.assertIn("stun", c.effects)
         self.assertNotIn("stun", b.effects)
@@ -345,6 +350,22 @@ def test_robot_boss_rocket_charge_resolves_after_two_boss_actions():
     assert player.current_health == 257
     assert not any(e["kind"] == "robot_boss_rockets_charge" for e in session.battle.delayed_events)
     assert boss.is_alive
+
+
+def test_robot_boss_ai_never_offers_zero_damage_basic_attack():
+    manager = BattleSessions()
+    session = manager.create(94004, 10, [
+        {"name": "Шелли", "base_health": 285, "base_attack": 32, "level": 1},
+    ])
+    boss = next(u for u in session.battle.get_alive_units("enemy")
+                if u.fighter_name == "Робот-босс")
+    options = manager._enemy_special_options(session.battle, boss)
+    assert options
+    assert all(option.kind == "ability" for option in options)
+    assert {option.ability_id for option in options} == {
+        "robot_boss_rockets",
+        "robot_boss_summon",
+    }
 
 
 def test_robot_boss_can_summon_a_60_hp_shooter_next_to_it():
@@ -685,3 +706,40 @@ def test_level_8_past_robot_disappears_after_seven_own_actions_and_ends_battle()
     assert not robot.is_alive
     assert session.battle.is_finished
     assert session.battle.winner == "player"
+
+
+def test_boxer2_block_protects_for_one_full_turn():
+    from game.ai import AIAction
+    manager = BattleSessions()
+    session = manager.create(98765, 2, [
+        {"name": "Шелли", "base_health": 285, "base_attack": 32, "level": 1},
+    ])
+    robot = next(u for u in session.battle.get_alive_units("enemy")
+                 if u.fighter_name == "Робот-боксёр 2")
+    player = session.battle.get_alive_units("player")[0]
+
+    def choose_block(_battle, attacker, options):
+        option = next(option for option in options if option.kind == "defend")
+        return AIAction(
+            unit_id=attacker.unit_id,
+            kind="defend",
+            shield_percent=option.shield_percent,
+            shield_duration=option.shield_duration,
+        )
+
+    session.ai.choose_action = choose_block
+    session.turns.current_side = "enemy"
+    manager._run_enemy_phase(session)
+
+    shield_key = f"shield:{robot.unit_id}"
+    shield = robot.effects[shield_key]
+    # Внутренняя длительность 2 учитывает тик в конце хода применения;
+    # после него остаётся ровно один полный ход защиты.
+    assert shield.power == 100
+    assert shield.duration == 1
+    before = robot.current_health
+    assert session.battle.apply_attack_damage(player.unit_id, robot.unit_id, 50) == 0
+    assert robot.current_health == before
+
+    session.battle.tick_effects(robot.unit_id)
+    assert shield_key not in robot.effects

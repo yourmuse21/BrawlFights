@@ -24,11 +24,16 @@ async def register_player(pool,user_id,username,display_name):
                 for currency,amount in (("coins",100),("gems",10)):
                     await c.execute("""INSERT INTO currency_transactions(user_id,currency,operation,amount,balance_after,reason)
                         VALUES($1,$2,'credit',$3,$3,'Стартовый бонус')""",user_id,currency,amount)
-                await _grant_fighter(c,user_id,"Шелли")
                 await c.execute("""INSERT INTO tutorial_progress(user_id,current_step) VALUES($1,'intro')
                     ON CONFLICT(user_id) DO NOTHING""",user_id)
             else:
                 await c.execute("UPDATE players SET username=$2,display_name=$3,updated_at=NOW() WHERE user_id=$1",user_id,username,display_name)
+
+            # Шелли — обязательный стартовый боец. Проверяем при каждом /start,
+            # чтобы восстановить её у аккаунтов, созданных до этой выдачи.
+            # _grant_fighter идемпотентна: повторный /start не создаёт дубликат.
+            await _grant_fighter(c,user_id,"Шелли")
+
             # Поддержка аккаунтов, созданных до внедрения обучения.
             await c.execute("""INSERT INTO tutorial_progress(user_id,current_step)
                 VALUES($1,'intro') ON CONFLICT(user_id) DO NOTHING""", user_id)

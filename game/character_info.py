@@ -1,196 +1,262 @@
+"""Текстовый каталог способностей бойцов, скинов и противников.
 
-import random
+Здесь хранятся только названия и описания для интерфейса.
+Исполнение атак и эффектов находится в game/abilities.py,
+game/skin_abilities.py и game/defensive_abilities.py.
+"""
 
-from game.targeting import get_column, get_row
+from __future__ import annotations
 
 
-SKIN_NAMES = {
-    "Шелли": "Бандитка Шелли",
-    "Пайпер": "Розовая Пайпер",
-    "Эль Примо": "Вампир Эль Примо",
-    "Поко": "Фантом Поко",
-    "Динамайк": "Взрывной волшебник Диномайк",
-    "Мортис": "Театральный Мортис",
-    "Ева": "Яблочная Ева",
-    "Фрэнк": "Пляжный Фрэнк",
-    "Тик": "Яичный Тик",
+PLAYER_ABILITIES = {
+    "Шелли": {
+        "attack_name": "Дробовик",
+        "attack": "Наносит {attack} урона выбранной цели.",
+        "defense_name": "Перезарядка",
+        "defense": "Восстанавливает союзнику 55 HP.",
+        "super_name": "Суперобстрел",
+        "super": "70 урона выбранной цели и 35 урона врагам за ней на той же линии.",
+        "passive_name": "Усиленный выстрел",
+        "passive": "Наносит на 50% больше прямого урона врагу на той же горизонтали или вертикали.",
+    },
+    "Поко": {
+        "attack_name": "Музыкальная атака",
+        "attack": "Наносит {attack} урона всем доступным врагам в вертикальной колонке выбранной цели.",
+        "defense_name": "Лечащая мелодия",
+        "defense": "Восстанавливает выбранному союзнику 48 HP.",
+        "super_name": "Лечащая песня",
+        "super": "Восстанавливает до 95 HP каждому живому союзнику и снимает отрицательные эффекты.",
+     },
+    "Пайпер": {
+        "attack_name": "Снайперский выстрел",
+        "attack": "Наносит {attack} урона выбранной цели.",
+        "defense_name": "Вампиризм",
+        "defense": "Союзник восстанавливает 25% нанесённого им урона в течение 2 ходов.",
+        "super_name": "Отступление",
+        "super": "Наносит 55 урона ближайшему врагу и перемещает Пайпер в выбранную безопасную клетку.",
+     },
+    "Эль Примо": {
+        "attack_name": "Удар кулаком",
+        "attack": "Наносит {attack} урона выбранной цели.",
+        "defense_name": "Защитный захват",
+        "defense": "Перенаправляет 30% входящего урона с союзника на Эль Примо в течение 3 ходов.",
+        "super_name": "Прыжок",
+        "super": "Перемещается к выбранному врагу и наносит 55 урона.",
+        "passive_name": "Ответный заряд",
+        "passive": "Получает дополнительные 5% заряда суперспособности за каждый отдельный случай полученного урона.",
+    },
+    "Динамайк": {
+        "attack_name": "Динамит",
+        "attack": "Заряжается 2 полных раунда; затем наносит 48 урона выбранной цели и 20 урона остальным врагам.",
+        "defense_name": "Взрывная поддержка",
+        "defense": "Наносит 25 урона выбранному союзнику и 50 урона каждому врагу.",
+        "super_name": "Большой заряд",
+        "super": "Устанавливает бомбу; после задержки она наносит 90 урона каждому живому врагу.",
+     },
+    "Мортис": {
+        "attack_name": "Лопата",
+        "attack": "Наносит {attack} урона; после успешного попадания Мортис делает шаг к поражённому противнику.",
+        "defense_name": "Вампиризм",
+        "defense": "Союзник восстанавливает 35% нанесённого им урона в течение 2 ходов.",
+        "super_name": "Кровавый поток",
+        "super": "Наносит 50 урона врагам в выбранной колонке и восстанавливает Мортису 40% нанесённого урона.",
+        "passive_name": "Жажда жизни",
+        "passive": "Восстанавливает 15% максимального HP при гибели любого противника.",
+    },
+    "Ева": {
+        "attack_name": "Атака икринками",
+        "attack": "Три последовательных попадания: 24, 18 и 14 урона.",
+        "defense_name": "Защитный кокон",
+        "defense": "Кокон защищает союзника 3 раунда; при попадании по нему отравляет атакующего на 2 хода по 12 урона за ход.",
+        "super_name": "Яйцо",
+        "super": "Призывает яйцо с 65 HP; после задержки оно наносит каждому врагу 55 урона и отравляет выживших на 2 хода по 12 урона.",
+     },
+    "Фрэнк": {
+        "attack_name": "Молот",
+        "attack": "Заряжается 2 полных раунда; затем наносит 65 урона выбранной цели с шансом 25% оглушить её на 1 ход.",
+        "defense_name": "Крепкая защита",
+        "defense": "Снимает отрицательные эффекты с союзника и даёт иммунитет к ним на 2 хода.",
+        "super_name": "Оглушающий удар",
+        "super": "Случайно выбирает колонку с врагами; после зарядки в 3 хода наносит 105 урона каждому врагу в ней и оглушает выживших на 2 хода.",
+        "passive_name": "Ответный заряд",
+        "passive": "Получает дополнительные 5% заряда суперспособности за каждый отдельный случай полученного урона.",
+    },
+    "Тик": {
+        "attack_name": "Мины",
+        "attack": "Заряжается 2 полных раунда; затем наносит до трёх попаданий по 19 урона одной цели.",
+        "defense_name": "Мина-щит",
+        "defense": "Даёт союзнику щит 75% и отражение 15 урона на 1 ход.",
+        "super_name": "Голова Тика",
+        "super": "Призывает голову с 65 HP; после задержки она атакует ближайшего врага на 75 урона и исчезает.",
+     },
 }
 
 
-def _result(actor, target_id, damage, affected):
-    return ActionResult(
-        unit_id=actor.unit_id,
-        kind="attack",
-        target_id=target_id,
-        damage=damage,
-        affected_target_ids=tuple(dict.fromkeys(affected)),
-    )
+SKIN_ABILITIES = {
+    "Бандитка Шелли": {
+        "attack_name": "Ограбление",
+        "attack": "26 урона и −20% атаки цели на 2 хода.",
+        "defense_name": "Запасные патроны",
+        "defense": "Союзник получает +20% урона на следующую атаку.",
+    },
+    "Розовая Пайпер": {
+        "attack_name": "Милая пуля",
+        "attack": "30 урона; Пайпер лечится на 20% фактически нанесённого урона.",
+        "defense_name": "Сладкая булочка",
+        "defense": "Восстанавливает союзнику 50 HP и снимает отрицательные эффекты.",
+    },
+    "Вампир Эль Примо": {
+        "attack_name": "Кровожадный удар",
+        "attack": "30 урона; Эль Примо лечится на 35% фактически нанесённого урона.",
+        "defense_name": "Клыкастая месть",
+        "defense": "Союзник отражает 25 урона за каждое попадание в течение 2 ходов.",
+    },
+    "Фантом Поко": {
+        "attack_name": "Душевная песня",
+        "attack": "18 урона всем врагам в выбранной колонке; выбранная цель получает +10% входящего урона.",
+        "defense_name": "Защита духов",
+        "defense": "Восстанавливает союзнику 35 HP и даёт отражение 18 урона за каждый удар на 2 хода.",
+    },
+    "Взрывной волшебник Диномайк": {
+        "attack_name": "Хлопушка",
+        "attack": "15 урона всем врагам; Динамайк лечится на 15% суммарного фактического урона.",
+        "defense_name": "Магическая защита",
+        "defense": "Заряжается 2 раунда, затем даёт союзнику щит 35% и +10% урона на 1 раунд.",
+    },
+    "Театральный Мортис": {
+        "attack_name": "Как в кино",
+        "attack": "Наносит 34 урона выбранной цели; с шансом 20% вместо неё атакует другого случайного врага на 45 урона.",
+        "defense_name": "Занавес",
+        "defense": "Даёт союзнику 30% шанс уклониться от атаки в течение 2 ходов.",
+    },
+    "Яблочная Ева": {
+        "attack_name": "Червивое яблоко",
+        "attack": "3 удара по 24 урона; каждый удар отдельно имеет 20% шанс нанести ещё 15 урона.",
+        "defense_name": "Сладкий перекус",
+        "defense": "Лечит команду на 42 HP; для каждого союзника отдельно есть 20% шанс получить половину лечения.",
+    },
+    "Пляжный Фрэнк": {
+        "attack_name": "Солнечный удар",
+        "attack": "30 урона и −40% урона цели на следующий ход.",
+        "defense_name": "Прохладительный напиток",
+        "defense": "Лечит союзника на 30% текущего HP Фрэнка; шанс 30% оглушить выбранного союзника на 1 ход.",
+    },
+    "Яичный Тик": {
+        "attack_name": "Всмятку",
+        "attack": "3 удара по 22 урона и запрет суперспособности цели на 1 ход.",
+        "defense_name": "Амлет",
+        "defense": "Восстанавливает союзнику 42 HP и даёт +15% урона на 3 хода.",
+    },
+}
 
 
-def execute_skin_attack(battle, actor, selected_target):
-    skin = actor.skin_name
+ENEMY_ABILITIES = {
+    "Робот-боксёр": {
+        "attack": "Два отдельных попадания по 9 урона.",
+    },
+    "Робот-боксёр 2": {
+        "attack": "Два отдельных попадания по 12 урона.",
+        "Z": "Блок: полностью блокирует входящий урон на 1 ход.",
+    },
+    "Робот-стрелок": {
+        "attack": "Выстрел на 15 урона.",
+    },
+    "Робот-собачка": {
+        "A": "Стальной рывок: делает шаг к цели и наносит 16 урона.",
+        "Z": "Хороший мальчик: все роботы-союзники получают щит 10% на 2 хода.",
+    },
+    "Робот из прошлого": {
+        "A": "Удар из прошлого: наносит 10 базового урона плюс весь накопленный урон; после успешной атаки запас сбрасывается до 10.",
+        "Z": "Помехи: выбранный робот получает 30% шанс заставить промахнуться атакующего его бойца в течение 2 ходов.",
+    },
+    "Робот в мусорке": {
+        "A": "Мусороброс: наносит 18 урона и отравляет цель на 2 хода по 8 урона за ход.",
+        "Z": "Мерзкая помощь: выбранный робот получает −25% к урону своих атак и щит 25% на 2 хода.",
+        "P": "Грязный взрыв: при смерти наносит 25 урона всем.",
+    },
+    "Робот-стрелок 2": {
+        "attack": "Обычная атака на 18 урона.",
+        "A": "Выследить и атаковать: зарядка 2 хода; +50% урона за каждую клетку расстояния до цели.",
+        "Z": "Вычислить уязвимость: выбранный боец игрока получает +25% входящего урона на 2 раунда.",
+    },
+    "Робот-пирог": {
+        "attack": "Обычная атака на 12 урона.",
+        "A": "Атака с самовосстановлением: наносит 12 урона и лечит робота на 20% фактически нанесённого урона.",
+        "Z": "Лечит выбранного союзника-робота на 35 HP.",
+    },
+    "Робот-босс": {
+        "A": "Ракеты: зарядка 2 хода, затем 28 урона каждому бойцу игрока.",
+        "Z": "Призывает робота-стрелка с 60 HP на свободную соседнюю клетку.",
+        "P": "После смерти босса бой завершается, даже если другие враги живы.",
+    },
+    "Кайдзю": {
+        "A": "Прыжок: зарядка 3 хода, затем 45 урона всем бойцам игрока; отдельный шанс 65% оглушить каждого на 1 ход.",
+        "Z": "Укус: зарядка 2 хода, 65 урона выбранной цели; лечится на 15% фактически нанесённого урона.",
+        "P": "При достижении 50% HP входит в ярость и получает постоянный бонус +10% к прямому урону.",
+    },
+}
 
-    if skin not in SKIN_NAMES.values():
-        return None
 
-    if selected_target is None or not selected_target.is_alive:
-        raise ValueError("Выбранная цель недоступна для атаки.")
+def ability_lines(
+    fighter_name: str,
+    attack: int,
+    attack_hits: int = 1,
+    enemy: bool = False,
+    skin_name: str | None = None,
+) -> list[str]:
+    """Возвращает строки описания способностей для карточки бойца/врага."""
+    attack = int(attack)
+    attack_hits = max(1, int(attack_hits or 1))
 
-    enemies = battle.get_alive_units(
-        "enemy" if actor.side == "player" else "player"
-    )
+    if enemy:
+        data = ENEMY_ABILITIES.get(fighter_name, {})
+        lines = []
+        if attack_hits > 1:
+            lines.append(f"Атака: {attack_hits} попадания по {attack} урона каждое.")
+        elif data.get("attack"):
+            lines.append(f"Атака: {data['attack']}")
+        elif attack > 0 and not data.get("A"):
+            lines.append(f"Атака: {attack} урона за попадание.")
+        if data.get("A"):
+            lines.append(f"Способность A: {data['A']}")
+        if data.get("Z"):
+            lines.append(f"Способность Z: {data['Z']}")
+        elif data.get("defense"):
+            lines.append(f"Защита: {data['defense']}")
+        if data.get("passive") or data.get("P"):
+            lines.append(f"Пассивная способность: {data.get('passive', data.get('P'))}")
+        return lines
 
-    total_damage = 0
-    affected = []
+    base = PLAYER_ABILITIES.get(fighter_name, {})
+    skin = SKIN_ABILITIES.get(skin_name or "", {})
+    lines = []
 
-    def hit(target, damage):
-        nonlocal total_damage
+    if attack_hits > 1:
+        attack_text = f"{attack_hits} удара по {attack} урона."
+    else:
+        attack_text = base.get("attack", f"{attack} урона за попадание.").format(attack=attack)
 
-        if target is None or not target.is_alive:
-            return 0
+    if skin:
+        lines.append(f"Атака: {skin['attack_name']} — {skin['attack']}")
+    else:
+        lines.append(f"Атака: {base.get('attack_name', 'Обычная атака')} — {attack_text}")
 
-        dealt = battle.apply_attack_damage(
-            actor.unit_id,
-            target.unit_id,
-            damage,
-        )
+    defense_name = skin.get("defense_name", base.get("defense_name"))
+    defense_text = skin.get("defense", base.get("defense"))
+    if defense_name and defense_text:
+        lines.append(f"Защитная способность: {defense_name} — {defense_text}")
 
-        if dealt:
-            total_damage += dealt
-            affected.append(target.unit_id)
+    super_name = base.get("super_name")
+    super_text = base.get("super")
+    if super_name and super_text:
+        lines.append(f"Суперспособность: {super_name} — {super_text}")
 
-        return dealt
+    passive_name = base.get("passive_name")
+    passive_text = base.get("passive")
+    if passive_name and passive_text:
+        lines.append(f"Пассивная способность: {passive_name} — {passive_text}")
 
-    # БАНДИТКА ШЕЛЛИ
-    if skin == "Бандитка Шелли":
-        hit(selected_target, 26)
+    if skin:
+        lines.append("Суперспособность S не меняется при выборе скина.")
 
-        if selected_target.is_alive:
-            battle._apply_effect(
-                selected_target.unit_id,
-                Effect(
-                    name="weakness",
-                    duration=2,
-                    power=20,
-                    source_id=actor.unit_id,
-                ),
-            )
-
-    # РОЗОВАЯ ПАЙПЕР
-    elif skin == "Розовая Пайпер":
-        dealt = hit(selected_target, 30)
-        healing = dealt * 20 // 100
-
-        if healing > 0:
-            battle.heal(actor.unit_id, healing)
-
-    # ВАМПИР ЭЛЬ ПРИМО
-    elif skin == "Вампир Эль Примо":
-        dealt = hit(selected_target, 30)
-        healing = dealt * 35 // 100
-
-        if healing > 0:
-            battle.heal(actor.unit_id, healing)
-
-    # ФАНТОМ ПОКО
-    elif skin == "Фантом Поко":
-        selected_column = get_column(selected_target.position)
-
-        for target in list(enemies):
-            if (
-                target.is_alive
-                and get_column(target.position) == selected_column
-            ):
-                hit(target, 18)
-
-        if selected_target.is_alive:
-            battle._apply_effect(
-                selected_target.unit_id,
-                Effect(
-                    name="damage_taken_up",
-                    duration=1,
-                    power=10,
-                    source_id=actor.unit_id,
-                ),
-            )
-
-    # ВЗРЫВНОЙ ВОЛШЕБНИК ДИНОМАЙК
-    elif skin == "Взрывной волшебник Диномайк":
-        for target in list(enemies):
-            if target.is_alive:
-                hit(target, 15)
-
-        healing = total_damage * 15 // 100
-
-        if healing > 0:
-            battle.heal(actor.unit_id, healing)
-
-    # ТЕАТРАЛЬНЫЙ МОРТИС
-    elif skin == "Театральный Мортис":
-        other_enemies = [
-            target
-            for target in enemies
-            if target.is_alive
-            and target.unit_id != selected_target.unit_id
-        ]
-
-        if other_enemies and random.random() < 0.20:
-            target = random.choice(other_enemies)
-            hit(target, 45)
-        else:
-            hit(selected_target, 34)
-
-    # ЯБЛОЧНАЯ ЕВА
-    elif skin == "Яблочная Ева":
-        for _ in range(3):
-            damage = 24
-
-            if random.random() < 0.20:
-                damage += 15
-
-            hit(selected_target, damage)
-
-            if not selected_target.is_alive:
-                break
-
-    # ПЛЯЖНЫЙ ФРЭНК
-    elif skin == "Пляжный Фрэнк":
-        hit(selected_target, 30)
-
-        if selected_target.is_alive:
-            battle._apply_effect(
-                selected_target.unit_id,
-                Effect(
-                    name="weakness",
-                    duration=1,
-                    power=40,
-                    source_id=actor.unit_id,
-                ),
-            )
-
-    # ЯИЧНЫЙ ТИК
-    elif skin == "Яичный Тик":
-        for _ in range(3):
-            hit(selected_target, 22)
-
-            if not selected_target.is_alive:
-                break
-
-        if selected_target.is_alive:
-            battle._apply_effect(
-                selected_target.unit_id,
-                Effect(
-                    name="silence",
-                    duration=1,
-                    power=0,
-                    source_id=actor.unit_id,
-                    is_debuff=True,
-                ),
-            )
-
-    return _result(
-        actor,
-        selected_target.unit_id,
-        total_damage,
-        affected or [selected_target.unit_id],
-    )
+    return lines

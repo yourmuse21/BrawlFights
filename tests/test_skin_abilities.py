@@ -50,6 +50,13 @@ class SkinAttackTests(unittest.TestCase):
         self.assertEqual([e.current_health for e in enemies], [482, 482, 500])
         self.assertEqual(result.damage, 36)
 
+    def test_phantom_poco_applies_incoming_damage_vulnerability_to_selected_target(self):
+        battle, _, enemies, _, _ = self.attack("Поко", "Фантом Поко", (1, 6, 2))
+        effect = enemies[0].effects["damage_taken_up"]
+        self.assertEqual(effect.power, 10)
+        self.assertEqual(effect.duration, 1)
+        self.assertEqual(battle.apply_damage(enemies[0].unit_id, 100), 110)
+
     def test_explosive_dynamike_hits_all_and_heals(self):
         battle, actor, enemies, turns, executor = self.make_battle("Динамайк", "Взрывной волшебник Диномайк", (1, 2, 3))
         actor.current_health = 100
@@ -80,6 +87,8 @@ class SkinAttackTests(unittest.TestCase):
         _, _, enemies, _, result = self.attack("Тик", "Яичный Тик")
         self.assertEqual(enemies[0].current_health, 434)
         self.assertIn("silence", enemies[0].effects)
+        self.assertEqual(enemies[0].effects["silence"].duration, 1)
+        self.assertFalse(enemies[0].effects["silence"].round_based)
         self.assertEqual(result.damage, 66)
 
 
