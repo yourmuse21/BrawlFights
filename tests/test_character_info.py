@@ -132,3 +132,27 @@ def test_trashcan_robot_a_z_and_p_are_visible():
     assert any(line.startswith("Способность A:") and "отравляет" in line for line in lines)
     assert any(line.startswith("Способность Z:") and "щит 25%" in line for line in lines)
     assert any(line.startswith("Пассивная способность:") and "25 урона" in line for line in lines)
+
+
+
+def test_display_catalog_covers_all_campaign_enemy_types():
+    from game.campaign import ENEMY_STATS
+    from game.character_info import ENEMY_ABILITIES
+
+    assert set(ENEMY_ABILITIES) == set(ENEMY_STATS)
+    for enemy_name, stats in ENEMY_STATS.items():
+        lines = ability_lines(
+            enemy_name,
+            stats["attack"],
+            attack_hits=stats.get("attack_hits", 1),
+            enemy=True,
+        )
+        assert lines, enemy_name
+
+
+def test_player_and_skin_catalogs_cover_all_nine_fighters():
+    from game.character_info import PLAYER_ABILITIES, SKIN_ABILITIES
+    from game.skin_abilities import SKIN_NAMES
+
+    assert set(PLAYER_ABILITIES) == set(SKIN_NAMES)
+    assert set(SKIN_ABILITIES) == set(SKIN_NAMES.values())
