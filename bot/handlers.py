@@ -1239,8 +1239,16 @@ async def _fighter_card_content(db_pool, user_id, fighter_id):
             # описания ниже уже показывают те же способности без дублей.
             skin_data = SKIN_ABILITIES.get(skin["name"])
             if skin_data:
-                lines.append(f"  Атака A — {skin_data['attack_name']}: {skin_data['attack']}")
-                lines.append(f"  Защита Z — {skin_data['defense_name']}: {skin_data['defense']}")
+                attack_name = skin_data.get("attack_name", "Атака")
+                defense_name = skin_data.get("defense_name", "Защита")
+                description = (skin.get("description") or "").strip()
+                if description:
+                    lines.append(f"  {description}")
+                else:
+                    lines.append(f"  Атака A — {attack_name}")
+                    lines.append(f"  Защита Z — {defense_name}")
+            elif skin.get("description"):
+                lines.append(f"  {skin['description']}")
     rows = []
     for skin in skins:
         if skin["is_owned"] and not skin["is_active"]:
