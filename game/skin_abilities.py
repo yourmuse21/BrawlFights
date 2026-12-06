@@ -105,7 +105,7 @@ def execute_skin_attack(battle, actor, selected_target):
                 ),
             )
 
-    elif skin == "Взрывной волшебник Динамайк":
+    elif skin == "Взрывной волшебник Диномайк":
         for target in list(enemies):
             hit(target, 15)
 
