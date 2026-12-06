@@ -80,6 +80,8 @@ class SkinAttackTests(unittest.TestCase):
         _, _, enemies, _, result = self.attack("Тик", "Яичный Тик")
         self.assertEqual(enemies[0].current_health, 434)
         self.assertIn("silence", enemies[0].effects)
+        self.assertEqual(enemies[0].effects["silence"].duration, 1)
+        self.assertFalse(enemies[0].effects["silence"].round_based)
         self.assertEqual(result.damage, 66)
 
 
