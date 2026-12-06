@@ -90,7 +90,24 @@ def test_robot_dog_and_shooter2_specials_are_visible():
     assert any(line.startswith("Способность Z:") and "уязвимость" in line for line in shooter)
 
 
-def test_robot_boxer_two_defense_description_matches_two_turn_duration():
+def test_robot_boxer_two_z_description_matches_one_full_turn():
     lines = ability_lines("Робот-боксёр 2", 12, attack_hits=2, enemy=True)
-    defense = next(line for line in lines if line.startswith("Защита:"))
-    assert "2 хода" in defense
+    defense = next(line for line in lines if line.startswith("Способность Z:"))
+    assert "1 ход" in defense
+
+
+
+def test_robot_pie_a_and_z_are_both_displayed():
+    lines = ability_lines("Робот-пирог", 12, enemy=True)
+    assert any(line.startswith("Способность A:") and "20%" in line for line in lines)
+    assert any(line.startswith("Способность Z:") and "35 HP" in line for line in lines)
+
+
+def test_boss_and_kaiju_show_specials_without_zero_damage_basic_attack():
+    boss = ability_lines("Робот-босс", 0, enemy=True)
+    kaiju = ability_lines("Кайдзю", 0, enemy=True)
+    for lines in (boss, kaiju):
+        assert not any("0 урона за попадание" in line for line in lines)
+        assert any(line.startswith("Способность A:") for line in lines)
+        assert any(line.startswith("Способность Z:") for line in lines)
+        assert any(line.startswith("Пассивная способность:") for line in lines)
