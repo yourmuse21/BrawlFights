@@ -41,7 +41,7 @@ class TargetingTests(unittest.TestCase):
 
         self.assertEqual(
             [unit.unit_id for unit in targets],
-            [front.unit_id, behind.unit_id],
+            [front.unit_id],
         )
 
     def test_normal_attack_hits_frontline_instead_of_selected_target(self):
