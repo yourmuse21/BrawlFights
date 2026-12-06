@@ -14,7 +14,7 @@ SKIN_NAMES = {
     "Пайпер": "Розовая Пайпер",
     "Эль Примо": "Вампир Эль Примо",
     "Поко": "Фантом Поко",
-    "Динамайк": "Взрывной волшебник Динамайк",
+    "Динамайк": "Взрывной волшебник Диномайк",
     "Мортис": "Театральный Мортис",
     "Ева": "Яблочная Ева",
     "Фрэнк": "Пляжный Фрэнк",
@@ -95,7 +95,7 @@ def execute_skin_attack(battle, actor, selected_target):
                 hit(target, 18)
 
         if selected_target.is_alive:
-            battle.apply_effect(
+            battle._apply_effect(
                 selected_target.unit_id,
                 Effect(
                     name="damage_taken_up",
@@ -150,7 +150,12 @@ def execute_skin_attack(battle, actor, selected_target):
         if selected_target.is_alive:
             battle._apply_effect(
                 selected_target.unit_id,
-                Effect("silence", 1, 0, actor.unit_id, True),
+                Effect(
+                    name="silence",
+                    duration=1,
+                    power=0,
+                    source_id=actor.unit_id,
+                ),
             )
 
     return _result(
