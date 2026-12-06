@@ -491,8 +491,8 @@ class FighterSpecificTargetingTests(unittest.TestCase):
         self.turns = TurnManager(self.battle)
         self.executor = ActionExecutor(self.battle, self.turns)
 
-    def test_regular_fighter_hits_first_enemy_from_bottom_up(self):
-        result = self.executor.execute(ActionCommand(1, "attack", target_id=3))
+    def test_regular_fighter_can_only_select_front_enemy(self):
+        result = self.executor.execute(ActionCommand(1, "attack", target_id=2))
         self.assertEqual(result.affected_target_ids, (2,))
         self.assertEqual(self.front.current_health, 400)
         self.assertEqual(self.back.current_health, 500)
@@ -526,7 +526,7 @@ class FighterSpecificTargetingTests(unittest.TestCase):
         turns = TurnManager(battle)
         turns.current_side = "enemy"
         executor = ActionExecutor(battle, turns)
-        result = executor.execute(ActionCommand(3, "attack", target_id=2))
+        result = executor.execute(ActionCommand(3, "attack", target_id=1))
         self.assertEqual(result.affected_target_ids, (1,))
         self.assertEqual(upper.current_health, 420)
         self.assertEqual(lower.current_health, 500)
