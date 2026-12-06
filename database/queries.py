@@ -24,7 +24,6 @@ async def register_player(pool,user_id,username,display_name):
                 for currency,amount in (("coins",100),("gems",10)):
                     await c.execute("""INSERT INTO currency_transactions(user_id,currency,operation,amount,balance_after,reason)
                         VALUES($1,$2,'credit',$3,$3,'Стартовый бонус')""",user_id,currency,amount)
-                await _grant_fighter(c,user_id,"Шелли")
                 await c.execute("""INSERT INTO tutorial_progress(user_id,current_step) VALUES($1,'intro')
                     ON CONFLICT(user_id) DO NOTHING""",user_id)
             else:
