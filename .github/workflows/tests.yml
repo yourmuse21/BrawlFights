@@ -27,6 +27,6 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt pytest
       - name: Compile Python files
-        run: python -m compileall -q bot game tests main.py start.py config.py
+        run: python -m compileall -q bot game tests interface main.py start.py config.py database/connection.py database/migration_runner.py database/models.py database/queries.py
       - name: Run test suite
         run: python -m pytest -q
