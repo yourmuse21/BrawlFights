@@ -1,0 +1,695 @@
+﻿
+========== .\database\queries.py ==========
+class InsufficientFundsError(Exception):
+    """РЈ РёРіСЂРѕРєР° РЅРµРґРѕСЃС‚Р°С‚РѕС‡РЅРѕ СЃСЂРµРґСЃС‚РІ."""
+    pass
+
+
+class PlayerNotFoundError(Exception):
+    """РРіСЂРѕРє РЅРµ РЅР°Р№РґРµРЅ."""
+    pass
+
+async def _grant_fighter(
+    connection,
+    user_id: int,
+    fighter_name: str,
+):
+    fighter_id = await connection.fetchval(
+        """
+        SELECT fighter_id
+        FROM fighters
+        WHERE name = $1
+        LIMIT 1;
+        """,
+        fighter_name,
+    )
+
+    if fighter_id is None:
+        raise ValueError(
+            f"Р‘РѕРµС† В«{fighter_name}В» РѕС‚СЃСѓС‚СЃС‚РІСѓРµС‚ РІ РєР°С‚Р°Р»РѕРіРµ fighters."
+        )
+
+    result = await connection.fetchval(
+        """
+        INSERT INTO player_fighters (
+            user_id,
+            fighter_id
+        )
+        VALUES ($1, $2)
+
+        ON CONFLICT (user_id, fighter_id) DO NOTHING
+
+        RETURNING player_fighter_id;
+        """,
+        user_id,
+        fighter_id,
+    )
+
+    return result is not None
+
+async def register_player(
+    pool,
+    user_id: int,
+    username: str | None,
+    display_name: str,
+):
+    async with pool.acquire() as connection:
+        async with connection.transaction():
+
+            # РџС‹С‚Р°РµРјСЃСЏ СЃРѕР·РґР°С‚СЊ РЅРѕРІРѕРіРѕ РёРіСЂРѕРєР°.
+            created = await connection.fetchval(
+                """
+                INSERT INTO players (
+                    user_id,
+                    username,
+                    display_name,
+                    coins,
+                    gems
+                )
+                VALUES ($1, $2, $3, 100, 10)
+
+                ON CONFLICT (user_id) DO NOTHING
+
+                RETURNING user_id;
+                """,
+                user_id,
+                username,
+                display_name,
+            )
+
+            if created is not None:
+                # Р—Р°РїРёСЃС‹РІР°РµРј СЃС‚Р°СЂС‚РѕРІС‹Рµ РјРѕРЅРµС‚С‹ РІ РёСЃС‚РѕСЂРёСЋ.
+                await connection.execute(
+                    """
+                    INSERT INTO currency_transactions (
+                        user_id,
+                        currency,
+                        operation,
+                        amount,
+                        balance_after,
+                        reason
+                    )
+                    VALUES ($1, 'coins', 'credit', 100, 100,
+                            'РЎС‚Р°СЂС‚РѕРІС‹Р№ Р±РѕРЅСѓСЃ');
+                    """,
+                    user_id,
+                )
+
+                # Р—Р°РїРёСЃС‹РІР°РµРј СЃС‚Р°СЂС‚РѕРІС‹Рµ РіРµРјС‹ РІ РёСЃС‚РѕСЂРёСЋ.
+                await connection.execute(
+                    """
+                    INSERT INTO currency_transactions (
+                        user_id,
+                        currency,
+                        operation,
+                        amount,
+                        balance_after,
+                        reason
+                    )
+                    VALUES ($1, 'gems', 'credit', 10, 10,
+                            'РЎС‚Р°СЂС‚РѕРІС‹Р№ Р±РѕРЅСѓСЃ');
+                    """,
+                    user_id,
+                )
+                await _grant_fighter(
+                    connection,
+                    user_id,
+                    "РЁРµР»Р»Рё",
+# РЎРѕР·РґР°С‘Рј РЅР°С‡Р°Р»СЊРЅС‹Р№ РїСЂРѕРіСЂРµСЃСЃ РѕР±СѓС‡РµРЅРёСЏ.
+                    await connection.execute(
+                        """
+                        INSERT INTO tutorial_progress (
+                            user_id,
+                            current_step
+                        )
+                        VALUES ($1, 'intro')
+                        ON CONFLICT (user_id) DO NOTHING;
+                        """,
+                       user_id,
+                    )
+                )
+
+            else:
+                # Р•СЃР»Рё РёРіСЂРѕРє СѓР¶Рµ СЃСѓС‰РµСЃС‚РІСѓРµС‚, РѕР±РЅРѕРІР»СЏРµРј РµРіРѕ РёРјСЏ.
+                # Р‘Р°Р»Р°РЅСЃ РїСЂРё СЌС‚РѕРј РЅРµ РјРµРЅСЏРµС‚СЃСЏ.
+                await connection.execute(
+                    """
+                    UPDATE players
+                    SET
+                        username = $2,
+                        display_name = $3,
+                        updated_at = NOW()
+                    WHERE user_id = $1;
+                    """,
+                    user_id,
+                    username,
+                    display_name,
+                )
+
+            return created is not None
+
+
+async def get_player(pool, user_id: int):
+    async with pool.acquire() as connection:
+        return await connection.fetchrow(
+            """
+            SELECT
+                user_id,
+                username,
+                display_name,
+                coins,
+                gems,
+                campaign_level,
+                created_at,
+                updated_at
+            FROM players
+            WHERE user_id = $1;
+            """,
+            user_id,
+        )
+
+
+async def change_currency(
+    pool,
+    user_id: int,
+    currency: str,
+    amount: int,
+    operation: str,
+    reason: str,
+):
+    # РџСЂРѕРІРµСЂСЏРµРј РІС…РѕРґРЅС‹Рµ РґР°РЅРЅС‹Рµ.
+    if currency not in ("coins", "gems"):
+        raise ValueError("РќРµРёР·РІРµСЃС‚РЅС‹Р№ С‚РёРї РІР°Р»СЋС‚С‹.")
+
+    if operation not in ("credit", "debit"):
+        raise ValueError("РќРµРёР·РІРµСЃС‚РЅС‹Р№ С‚РёРї РѕРїРµСЂР°С†РёРё.")
+
+    if isinstance(amount, bool) or not isinstance(amount, int) or amount <= 0:
+        raise ValueError("РЎСѓРјРјР° РґРѕР»Р¶РЅР° Р±С‹С‚СЊ РїРѕР»РѕР¶РёС‚РµР»СЊРЅС‹Рј С†РµР»С‹Рј С‡РёСЃР»РѕРј.")
+
+    if not isinstance(reason, str) or not reason.strip():
+        raise ValueError("РќРµРѕР±С…РѕРґРёРјРѕ СѓРєР°Р·Р°С‚СЊ РїСЂРёС‡РёРЅСѓ РѕРїРµСЂР°С†РёРё.")
+
+    # РќР°Р·РІР°РЅРёРµ СЃС‚РѕР»Р±С†Р° Р±РµР·РѕРїР°СЃРЅРѕ, РїРѕСЃРєРѕР»СЊРєСѓ РїСЂРѕРІРµСЂРµРЅРѕ РІС‹С€Рµ.
+    async with pool.acquire() as connection:
+        async with connection.transaction():
+
+            if operation == "credit":
+                balance = await connection.fetchval(
+                    f"""
+                    UPDATE players
+                    SET
+                        {currency} = {currency} + $2,
+                        updated_at = NOW()
+                    WHERE user_id = $1
+                    RETURNING {currency};
+                    """,
+                    user_id,
+                    amount,
+                )
+
+            else:
+                balance = await connection.fetchval(
+                    f"""
+                    UPDATE players
+                    SET
+                        {currency} = {currency} - $2,
+                        updated_at = NOW()
+                    WHERE
+                        user_id = $1
+                        AND {currency} >= $2
+                    RETURNING {currency};
+                    """,
+                    user_id,
+                    amount,
+                )
+
+            if balance is None:
+                player_exists = await connection.fetchval(
+                    """
+                    SELECT EXISTS (
+                        SELECT 1
+                        FROM players
+                        WHERE user_id = $1
+                    );
+                    """,
+                    user_id,
+                )
+
+                if not player_exists:
+                    raise PlayerNotFoundError("РРіСЂРѕРє РЅРµ РЅР°Р№РґРµРЅ.")
+
+                if operation == "debit":
+                    raise InsufficientFundsError(
+                        "РќРµРґРѕСЃС‚Р°С‚РѕС‡РЅРѕ СЃСЂРµРґСЃС‚РІ."
+                    )
+
+                raise RuntimeError("РќРµ СѓРґР°Р»РѕСЃСЊ РёР·РјРµРЅРёС‚СЊ Р±Р°Р»Р°РЅСЃ.")
+
+            # Р—Р°РїРёСЃС‹РІР°РµРј РѕРїРµСЂР°С†РёСЋ РІ РёСЃС‚РѕСЂРёСЋ.
+            await connection.execute(
+                """
+                INSERT INTO currency_transactions (
+                    user_id,
+                    currency,
+                    operation,
+                    amount,
+                    balance_after,
+                    reason
+                )
+                VALUES ($1, $2, $3, $4, $5, $6);
+                """,
+                user_id,
+                currency,
+                operation,
+                amount,
+                balance,
+                reason.strip(),
+            )
+
+            return balance
+
+
+async def add_currency(pool, user_id: int, currency: str,
+                       amount: int, reason: str):
+    return await change_currency(
+        pool,
+        user_id,
+        currency,
+        amount,
+        "credit",
+        reason,
+    )
+
+
+async def spend_currency(pool, user_id: int, currency: str,
+                         amount: int, reason: str):
+    return await change_currency(
+        pool,
+        user_id,
+        currency,
+        amount,
+        "debit",
+        reason,
+    )
+
+
+async def get_currency_history(pool, user_id: int, limit: int = 10):
+    if (
+        isinstance(limit, bool)
+        or not isinstance(limit, int)
+        or not 1 <= limit <= 100
+    ):
+        raise ValueError("Р›РёРјРёС‚ РёСЃС‚РѕСЂРёРё РґРѕР»Р¶РµРЅ Р±С‹С‚СЊ РѕС‚ 1 РґРѕ 100.")
+
+    async with pool.acquire() as connection:
+        return await connection.fetch(
+            """
+            SELECT
+                transaction_id,
+                currency,
+                operation,
+                amount,
+                balance_after,
+                reason,
+                created_at
+            FROM currency_transactions
+            WHERE user_id = $1
+            ORDER BY created_at DESC, transaction_id DESC
+            LIMIT $2;
+            """,
+            user_id,
+            limit,
+        )
+
+
+async def grant_fighter(
+    pool,
+    user_id: int,
+    fighter_name: str,
+):
+    async with pool.acquire() as connection:
+        async with connection.transaction():
+            return await _grant_fighter(
+                connection,
+                user_id,
+                fighter_name,
+            )
+
+async def get_tutorial_progress(pool, user_id: int):
+    async with pool.acquire() as connection:
+        return await connection.fetchrow(
+            """
+            SELECT
+                user_id,
+                current_step,
+                completed_at,
+                updated_at
+            FROM tutorial_progress
+            WHERE user_id = $1;
+            """,
+            user_id,
+        )
+
+
+async def set_tutorial_step(
+    pool,
+    user_id: int,
+    step: str,
+):
+    if not isinstance(step, str) or not step.strip():
+        raise ValueError("Р­С‚Р°Рї РѕР±СѓС‡РµРЅРёСЏ РЅРµ РјРѕР¶РµС‚ Р±С‹С‚СЊ РїСѓСЃС‚С‹Рј.")
+
+    step = step.strip()
+
+    async with pool.acquire() as connection:
+        result = await connection.fetchval(
+            """
+            UPDATE tutorial_progress
+            SET
+                current_step = $2,
+                completed_at = CASE
+                    WHEN $2 = 'completed'
+                    THEN COALESCE(completed_at, NOW())
+                    ELSE completed_at
+                END,
+                updated_at = NOW()
+            WHERE user_id = $1
+            RETURNING user_id;
+            """,
+            user_id,
+            step,
+        )
+
+        return result is not None
+
+async def complete_tutorial(pool, user_id: int):
+    async with pool.acquire() as connection:
+        async with connection.transaction():
+            progress = await connection.fetchrow(
+                """
+                SELECT current_step, completed_at
+                FROM tutorial_progress
+                WHERE user_id = $1
+                FOR UPDATE;
+                """,
+                user_id,
+            )
+
+            if progress is None:
+                raise PlayerNotFoundError(
+                    "РџСЂРѕРіСЂРµСЃСЃ РѕР±СѓС‡РµРЅРёСЏ РёРіСЂРѕРєР° РЅРµ РЅР°Р№РґРµРЅ."
+                )
+
+            if progress["completed_at"] is not None:
+                return False
+
+            await _grant_fighter(connection, user_id, "РџРѕРєРѕ")
+
+            await connection.execute(
+                """
+                UPDATE tutorial_progress
+                SET
+                    current_step = 'completed',
+                    completed_at = NOW(),
+                    updated_at = NOW()
+                WHERE user_id = $1;
+                """,
+                user_id,
+            )
+
+            return True
+
+========== .\database\models.py ==========
+
+CREATE_PLAYERS_TABLE = """
+CREATE TABLE IF NOT EXISTS players (
+    user_id BIGINT PRIMARY KEY,
+    username TEXT,
+    coins INTEGER NOT NULL DEFAULT 0,
+    gems INTEGER NOT NULL DEFAULT 0,
+    campaign_level INTEGER NOT NULL DEFAULT 1,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+"""
+
+
+async def create_tables(pool):
+    async with pool.acquire() as connection:
+        await connection.execute(CREATE_PLAYERS_TABLE)
+
+
+========== .\interface\keyboards.py ==========
+from aiogram.types import ReplyKeyboardMarkup, KeyboardButton
+
+
+def main_menu() -> ReplyKeyboardMarkup:
+    return ReplyKeyboardMarkup(
+        keyboard=[
+            [
+                KeyboardButton(text="Кампания"),
+                KeyboardButton(text="Магазин"),
+            ],
+            [
+                KeyboardButton(text="Профиль"),
+                KeyboardButton(text="Бойцы"),
+            ],
+            [
+                KeyboardButton(text="Закрыто"),
+            ],
+        ],
+        resize_keyboard=True,
+        input_field_placeholder="Выберите раздел",
+    )
+
+from aiogram.types import ReplyKeyboardMarkup, KeyboardButton
+
+
+def tutorial_keyboard():
+    return ReplyKeyboardMarkup(
+        keyboard=[
+            [
+                KeyboardButton(text="Продолжить")
+            ]
+        ],
+        resize_keyboard=True,
+    )
+
+========== .\game\campaign.py ==========
+
+CAMPAIGN_LEVELS = {
+    level: {
+        "level": level,
+        "name": f"РЈСЂРѕРІРµРЅСЊ {level}",
+        "tutorial": level <= 5,
+    }
+    for level in range(1, 26)
+}
+
+
+def get_campaign_level(level: int) -> dict | None:
+    """Р’РѕР·РІСЂР°С‰Р°РµС‚ РґР°РЅРЅС‹Рµ СѓСЂРѕРІРЅСЏ РёР»Рё None, РµСЃР»Рё СѓСЂРѕРІРµРЅСЊ РЅРµ СЃСѓС‰РµСЃС‚РІСѓРµС‚."""
+    return CAMPAIGN_LEVELS.get(level)
+
+
+def get_campaign_levels() -> list[dict]:
+    """Р’РѕР·РІСЂР°С‰Р°РµС‚ РІСЃРµ СѓСЂРѕРІРЅРё РєР°РјРїР°РЅРёРё РїРѕ РїРѕСЂСЏРґРєСѓ."""
+    return list(CAMPAIGN_LEVELS.values())
+
+
+def is_tutorial_level(level: int) -> bool:
+    """РџСЂРѕРІРµСЂСЏРµС‚, РѕС‚РЅРѕСЃРёС‚СЃСЏ Р»Рё СѓСЂРѕРІРµРЅСЊ Рє РѕР±СѓС‡РµРЅРёСЋ."""
+    level_data = get_campaign_level(level)
+
+    if level_data is None:
+        return False
+
+    return level_data["tutorial"]
+
+
+def validate_campaign() -> None:
+    """РџСЂРѕРІРµСЂСЏРµС‚ С†РµР»РѕСЃС‚РЅРѕСЃС‚СЊ РєР°С‚Р°Р»РѕРіР° РєР°РјРїР°РЅРёРё."""
+    if len(CAMPAIGN_LEVELS) != 25:
+        raise ValueError("РљР°РјРїР°РЅРёСЏ РґРѕР»Р¶РЅР° СЃРѕРґРµСЂР¶Р°С‚СЊ СЂРѕРІРЅРѕ 25 СѓСЂРѕРІРЅРµР№.")
+
+    for level in range(1, 26):
+        level_data = get_campaign_level(level)
+
+        if level_data is None:
+            raise ValueError(f"РћС‚СЃСѓС‚СЃС‚РІСѓРµС‚ СѓСЂРѕРІРµРЅСЊ {level}.")
+
+        if level_data["level"] != level:
+            raise ValueError(f"РќРµРІРµСЂРЅС‹Р№ РЅРѕРјРµСЂ СѓСЂРѕРІРЅСЏ {level}.")
+
+        if level_data["tutorial"] != (level <= 5):
+            raise ValueError(
+                f"РќРµРІРµСЂРЅР°СЏ РїСЂРёРЅР°РґР»РµР¶РЅРѕСЃС‚СЊ СѓСЂРѕРІРЅСЏ {level} Рє РѕР±СѓС‡РµРЅРёСЋ."
+            )
+
+
+========== .\game\targeting.py ==========
+from __future__ import annotations
+
+from typing import Literal
+
+from game.battle import Battle, BattleUnit, Side
+
+
+AttackType = Literal[
+    "normal",
+    "piercing",
+    "thrower",
+    "direct",
+    "column",
+    "all",
+]
+
+
+def get_opposite_side(side: Side) -> Side:
+    return "enemy" if side == "player" else "player"
+
+
+def get_row(position: int) -> int:
+    return (position - 1) // 5
+
+
+def get_column(position: int) -> int:
+    return (position - 1) % 5
+
+
+def _target_order(unit: BattleUnit) -> tuple[int, int]:
+    return get_column(unit.position), get_row(unit.position)
+
+
+def _is_valid_attacker(battle: Battle, attacker: BattleUnit) -> bool:
+    if not attacker.is_alive:
+        return False
+
+    return any(
+        unit.unit_id == attacker.unit_id
+        for unit in battle.get_alive_units(attacker.side)
+    )
+
+
+def get_available_targets(
+    battle: Battle,
+    attacker: BattleUnit,
+    attack_type: AttackType = "normal",
+) -> list[BattleUnit]:
+    """
+    Возвращает цели, которые атакующий может выбрать.
+
+    normal, piercing, thrower, direct, column:
+        Можно выбрать любого живого противника.
+
+    all:
+        Возвращает всех живых противников.
+    """
+    valid_types = (
+        "normal",
+        "piercing",
+        "thrower",
+        "direct",
+        "column",
+        "all",
+    )
+
+    if attack_type not in valid_types:
+        raise ValueError(f"Неизвестный тип атаки: {attack_type}")
+
+    if not _is_valid_attacker(battle, attacker):
+        return []
+
+    enemies = battle.get_alive_units(get_opposite_side(attacker.side))
+    return sorted(enemies, key=_target_order)
+
+
+def resolve_attack_targets(
+    battle: Battle,
+    attacker: BattleUnit,
+    target: BattleUnit | None,
+    attack_type: AttackType = "normal",
+) -> list[BattleUnit]:
+    """
+    Определяет фактических получателей урона.
+
+    normal:
+        Урон получает ближайший противник на пути к выбранной цели
+        в той же колонке.
+
+    piercing, thrower, direct:
+        Урон получает выбранная цель без блокировки.
+
+    column:
+        Урон получают все противники в колонке выбранной цели.
+
+    all:
+        Урон получают все живые противники.
+    """
+    if attack_type not in (
+        "normal",
+        "piercing",
+        "thrower",
+        "direct",
+        "column",
+        "all",
+    ):
+        raise ValueError(f"Неизвестный тип атаки: {attack_type}")
+
+    if not _is_valid_attacker(battle, attacker):
+        return []
+
+    enemies = battle.get_alive_units(get_opposite_side(attacker.side))
+    enemies_by_id = {unit.unit_id: unit for unit in enemies}
+
+    if attack_type == "all":
+        return sorted(enemies, key=_target_order)
+
+    if target is None or target.unit_id not in enemies_by_id:
+        return []
+
+    selected_target = enemies_by_id[target.unit_id]
+
+    if attack_type in ("piercing", "thrower", "direct"):
+        return [selected_target]
+
+    target_column = get_column(selected_target.position)
+
+    if attack_type == "column":
+        return sorted(
+            [
+                enemy
+                for enemy in enemies
+                if get_column(enemy.position) == target_column
+            ],
+            key=_target_order,
+        )
+
+    same_column = [
+        enemy
+        for enemy in enemies
+        if get_column(enemy.position) == target_column
+    ]
+
+    if attacker.side == "player":
+        actual_target = min(
+            same_column,
+            key=lambda unit: get_row(unit.position),
+        )
+    else:
+        actual_target = max(
+            same_column,
+            key=lambda unit: get_row(unit.position),
+        )
+
+    return [actual_target]
+
+
+def select_target(
+    battle: Battle,
+    attacker: BattleUnit,
+    attack_type: AttackType = "normal",
+) -> BattleUnit | None:
+    targets = get_available_targets(battle, attacker, attack_type)
+    return targets[0] if targets else None
+

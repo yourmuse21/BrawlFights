@@ -1,0 +1,152 @@
+﻿
+========== C:\Users\stoly\BrawlFights\bot\handlers.py ==========
+
+from aiogram import Router, F
+from aiogram.filters import CommandStart, Command
+from aiogram.types import Message
+
+from interface.keyboards import main_menu, tutorial_keyboard
+from database.queries import (
+    register_player,
+    get_player,
+    get_tutorial_progress,
+    set_tutorial_step,
+)
+
+router = Router()
+
+
+@router.message(CommandStart())
+async def start_handler(message: Message, db_pool):
+    user = message.from_user
+
+    await register_player(
+        db_pool,
+        user.id,
+        user.username,
+        user.full_name,
+    )
+
+    player = await get_player(db_pool, user.id)
+    progress = await get_tutorial_progress(db_pool, user.id)
+
+    if progress is None:
+        await message.answer(
+            "Не удалось загрузить прогресс обучения. "
+            "Попробуй отправить /start ещё раз."
+        )
+        return
+
+    if progress["completed_at"] is not None:
+        await message.answer(
+            "С возвращением в Brawl Fights!\n\n"
+            f"Игрок: {player['display_name']}\n"
+            f"Монеты: {player['coins']}\n"
+            f"Гемы: {player['gems']}",
+            reply_markup=main_menu(),
+        )
+        return
+
+    await message.answer(
+        "Добро пожаловать в Brawl Fights!\n\n"
+        "Перед тобой появляется Брем — он поможет тебе освоиться в игре.",
+        reply_markup=tutorial_keyboard(),
+    )
+
+
+
+@router.message(Command("help"))
+async def help_handler(message: Message):
+    await message.answer(
+        "Brawl Fights — пошаговая тактическая RPG.\n"
+        "Используй кнопки меню, чтобы перейти в нужный раздел."
+    )
+
+
+@router.message(F.text == "Закрыто")
+async def closed_handler(message: Message):
+    await message.answer("Скоро...")
+
+
+@router.message(F.text.in_({
+    "Кампания",
+    "Магазин",
+    "Бойцы",
+}))
+async def section_handler(message: Message):
+    await message.answer(
+        f"Раздел «{message.text}» пока находится в разработке."
+    )
+
+
+@router.message(F.text == "Профиль")
+async def profile_handler(message: Message, db_pool):
+    user = message.from_user
+
+    player = await get_player(db_pool, user.id)
+
+    if player is None:
+        await message.answer(
+            "Профиль не найден. Отправь /start."
+        )
+        return
+
+    registration_date = player["created_at"].strftime("%d.%m.%Y")
+
+    await message.answer(
+        "👤 ТВОЙ ПРОФИЛЬ\n\n"
+        f"Имя: {player['display_name']}\n"
+        f"ID: {player['user_id']}\n\n"
+        f"🪙 Монеты: {player['coins']}\n"
+        f"💎 Гемы: {player['gems']}\n\n"
+        f"🏆 Уровень кампании: {player['campaign_level']}\n"
+        f"📅 Регистрация: {registration_date}"
+    )
+
+@router.message(F.text == "Продолжить")
+async def tutorial_continue_handler(message: Message, db_pool):
+    user = message.from_user
+
+    progress = await get_tutorial_progress(db_pool, user.id)
+
+    if progress is None or progress["completed_at"] is not None:
+        return
+
+    if progress["current_step"] == "intro":
+        await set_tutorial_step(db_pool, user.id, "brem_dialogue")
+
+        await message.answer(
+            "Брем:\n"
+            "Рад знакомству! Добро пожаловать в Brawl Fights.\n\n"
+            "Впереди тебя ждут сражения, новые бойцы и множество испытаний.",
+            reply_markup=tutorial_keyboard(),
+        )
+
+    elif progress["current_step"] == "brem_dialogue":
+        await set_tutorial_step(
+            db_pool,
+            user.id,
+            "campaign_intro",
+        )
+
+    elif progress["current_step"] == "campaign_intro":
+        await set_tutorial_step(
+            db_pool,
+            user.id,
+            "level_1",
+        )
+
+        await message.answer(
+            "Брем:\n"
+            "Ну что, пора начинать твоё первое испытание!\n\n"
+            "Добро пожаловать на уровень 1.",
+            reply_markup=tutorial_keyboard(),
+        )
+
+        await message.answer(
+            "Брем:\n"
+            "Теперь пора познакомиться с кампанией!\n\n"
+            "Тебя ждут сражения, новые противники и награды. "
+            "Я помогу тебе освоить основы.",
+            reply_markup=tutorial_keyboard(),
+        )

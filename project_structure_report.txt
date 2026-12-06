@@ -1,0 +1,1918 @@
+﻿
+========== C:\Users\stoly\BrawlFights\bot\handlers.py ==========
+
+from aiogram import Router, F
+from aiogram.filters import CommandStart, Command
+from aiogram.types import Message
+
+from interface.keyboards import main_menu, tutorial_keyboard
+from database.queries import (
+    register_player,
+    get_player,
+    get_tutorial_progress,
+    set_tutorial_step,
+)
+
+router = Router()
+
+
+@router.message(CommandStart())
+async def start_handler(message: Message, db_pool):
+    user = message.from_user
+
+    await register_player(
+        db_pool,
+        user.id,
+        user.username,
+        user.full_name,
+    )
+
+    player = await get_player(db_pool, user.id)
+    progress = await get_tutorial_progress(db_pool, user.id)
+
+    if progress is None:
+        await message.answer(
+            "Не удалось загрузить прогресс обучения. "
+            "Попробуй отправить /start ещё раз."
+        )
+        return
+
+    if progress["completed_at"] is not None:
+        await message.answer(
+            "С возвращением в Brawl Fights!\n\n"
+            f"Игрок: {player['display_name']}\n"
+            f"Монеты: {player['coins']}\n"
+            f"Гемы: {player['gems']}",
+            reply_markup=main_menu(),
+        )
+        return
+
+    await message.answer(
+        "Добро пожаловать в Brawl Fights!\n\n"
+        "Перед тобой появляется Брем — он поможет тебе освоиться в игре.",
+        reply_markup=tutorial_keyboard(),
+    )
+
+
+
+@router.message(Command("help"))
+async def help_handler(message: Message):
+    await message.answer(
+        "Brawl Fights — пошаговая тактическая RPG.\n"
+        "Используй кнопки меню, чтобы перейти в нужный раздел."
+    )
+
+
+@router.message(F.text == "Закрыто")
+async def closed_handler(message: Message):
+    await message.answer("Скоро...")
+
+
+@router.message(F.text.in_({
+    "Кампания",
+    "Магазин",
+    "Бойцы",
+}))
+async def section_handler(message: Message):
+    await message.answer(
+        f"Раздел «{message.text}» пока находится в разработке."
+    )
+
+
+@router.message(F.text == "Профиль")
+async def profile_handler(message: Message, db_pool):
+    user = message.from_user
+
+    player = await get_player(db_pool, user.id)
+
+    if player is None:
+        await message.answer(
+            "Профиль не найден. Отправь /start."
+        )
+        return
+
+    registration_date = player["created_at"].strftime("%d.%m.%Y")
+
+    await message.answer(
+        "👤 ТВОЙ ПРОФИЛЬ\n\n"
+        f"Имя: {player['display_name']}\n"
+        f"ID: {player['user_id']}\n\n"
+        f"🪙 Монеты: {player['coins']}\n"
+        f"💎 Гемы: {player['gems']}\n\n"
+        f"🏆 Уровень кампании: {player['campaign_level']}\n"
+        f"📅 Регистрация: {registration_date}"
+    )
+
+@router.message(F.text == "Продолжить")
+async def tutorial_continue_handler(message: Message, db_pool):
+    user = message.from_user
+
+    progress = await get_tutorial_progress(db_pool, user.id)
+
+    if progress is None or progress["completed_at"] is not None:
+        return
+
+    if progress["current_step"] == "intro":
+        await set_tutorial_step(db_pool, user.id, "brem_dialogue")
+
+        await message.answer(
+            "Брем:\n"
+            "Рад знакомству! Добро пожаловать в Brawl Fights.\n\n"
+            "Впереди тебя ждут сражения, новые бойцы и множество испытаний.",
+            reply_markup=tutorial_keyboard(),
+        )
+
+    elif progress["current_step"] == "brem_dialogue":
+        await set_tutorial_step(
+            db_pool,
+            user.id,
+            "campaign_intro",
+        )
+
+    elif progress["current_step"] == "campaign_intro":
+        await set_tutorial_step(
+            db_pool,
+            user.id,
+            "level_1",
+        )
+
+        await message.answer(
+            "Брем:\n"
+            "Ну что, пора начинать твоё первое испытание!\n\n"
+            "Добро пожаловать на уровень 1.",
+            reply_markup=tutorial_keyboard(),
+        )
+
+        await message.answer(
+            "Брем:\n"
+            "Теперь пора познакомиться с кампанией!\n\n"
+            "Тебя ждут сражения, новые противники и награды. "
+            "Я помогу тебе освоить основы.",
+            reply_markup=tutorial_keyboard(),
+        )
+
+========== C:\Users\stoly\BrawlFights\database\models.py ==========
+
+CREATE_PLAYERS_TABLE = """
+CREATE TABLE IF NOT EXISTS players (
+    user_id BIGINT PRIMARY KEY,
+    username TEXT,
+    coins INTEGER NOT NULL DEFAULT 0,
+    gems INTEGER NOT NULL DEFAULT 0,
+    campaign_level INTEGER NOT NULL DEFAULT 1,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+"""
+
+
+async def create_tables(pool):
+    async with pool.acquire() as connection:
+        await connection.execute(CREATE_PLAYERS_TABLE)
+
+
+========== C:\Users\stoly\BrawlFights\database\queries.py ==========
+class InsufficientFundsError(Exception):
+    """РЈ РёРіСЂРѕРєР° РЅРµРґРѕСЃС‚Р°С‚РѕС‡РЅРѕ СЃСЂРµРґСЃС‚РІ."""
+    pass
+
+
+class PlayerNotFoundError(Exception):
+    """РРіСЂРѕРє РЅРµ РЅР°Р№РґРµРЅ."""
+    pass
+
+async def _grant_fighter(
+    connection,
+    user_id: int,
+    fighter_name: str,
+):
+    fighter_id = await connection.fetchval(
+        """
+        SELECT fighter_id
+        FROM fighters
+        WHERE name = $1
+        LIMIT 1;
+        """,
+        fighter_name,
+    )
+
+    if fighter_id is None:
+        raise ValueError(
+            f"Р‘РѕРµС† В«{fighter_name}В» РѕС‚СЃСѓС‚СЃС‚РІСѓРµС‚ РІ РєР°С‚Р°Р»РѕРіРµ fighters."
+        )
+
+    result = await connection.fetchval(
+        """
+        INSERT INTO player_fighters (
+            user_id,
+            fighter_id
+        )
+        VALUES ($1, $2)
+
+        ON CONFLICT (user_id, fighter_id) DO NOTHING
+
+        RETURNING player_fighter_id;
+        """,
+        user_id,
+        fighter_id,
+    )
+
+    return result is not None
+
+async def register_player(
+    pool,
+    user_id: int,
+    username: str | None,
+    display_name: str,
+):
+    async with pool.acquire() as connection:
+        async with connection.transaction():
+
+            # РџС‹С‚Р°РµРјСЃСЏ СЃРѕР·РґР°С‚СЊ РЅРѕРІРѕРіРѕ РёРіСЂРѕРєР°.
+            created = await connection.fetchval(
+                """
+                INSERT INTO players (
+                    user_id,
+                    username,
+                    display_name,
+                    coins,
+                    gems
+                )
+                VALUES ($1, $2, $3, 100, 10)
+
+                ON CONFLICT (user_id) DO NOTHING
+
+                RETURNING user_id;
+                """,
+                user_id,
+                username,
+                display_name,
+            )
+
+            if created is not None:
+                # Р—Р°РїРёСЃС‹РІР°РµРј СЃС‚Р°СЂС‚РѕРІС‹Рµ РјРѕРЅРµС‚С‹ РІ РёСЃС‚РѕСЂРёСЋ.
+                await connection.execute(
+                    """
+                    INSERT INTO currency_transactions (
+                        user_id,
+                        currency,
+                        operation,
+                        amount,
+                        balance_after,
+                        reason
+                    )
+                    VALUES ($1, 'coins', 'credit', 100, 100,
+                            'РЎС‚Р°СЂС‚РѕРІС‹Р№ Р±РѕРЅСѓСЃ');
+                    """,
+                    user_id,
+                )
+
+                # Р—Р°РїРёСЃС‹РІР°РµРј СЃС‚Р°СЂС‚РѕРІС‹Рµ РіРµРјС‹ РІ РёСЃС‚РѕСЂРёСЋ.
+                await connection.execute(
+                    """
+                    INSERT INTO currency_transactions (
+                        user_id,
+                        currency,
+                        operation,
+                        amount,
+                        balance_after,
+                        reason
+                    )
+                    VALUES ($1, 'gems', 'credit', 10, 10,
+                            'РЎС‚Р°СЂС‚РѕРІС‹Р№ Р±РѕРЅСѓСЃ');
+                    """,
+                    user_id,
+                )
+                await _grant_fighter(
+                    connection,
+                    user_id,
+                    "РЁРµР»Р»Рё",
+# РЎРѕР·РґР°С‘Рј РЅР°С‡Р°Р»СЊРЅС‹Р№ РїСЂРѕРіСЂРµСЃСЃ РѕР±СѓС‡РµРЅРёСЏ.
+                    await connection.execute(
+                        """
+                        INSERT INTO tutorial_progress (
+                            user_id,
+                            current_step
+                        )
+                        VALUES ($1, 'intro')
+                        ON CONFLICT (user_id) DO NOTHING;
+                        """,
+                       user_id,
+                    )
+                )
+
+            else:
+                # Р•СЃР»Рё РёРіСЂРѕРє СѓР¶Рµ СЃСѓС‰РµСЃС‚РІСѓРµС‚, РѕР±РЅРѕРІР»СЏРµРј РµРіРѕ РёРјСЏ.
+                # Р‘Р°Р»Р°РЅСЃ РїСЂРё СЌС‚РѕРј РЅРµ РјРµРЅСЏРµС‚СЃСЏ.
+                await connection.execute(
+                    """
+                    UPDATE players
+                    SET
+                        username = $2,
+                        display_name = $3,
+                        updated_at = NOW()
+                    WHERE user_id = $1;
+                    """,
+                    user_id,
+                    username,
+                    display_name,
+                )
+
+            return created is not None
+
+
+async def get_player(pool, user_id: int):
+    async with pool.acquire() as connection:
+        return await connection.fetchrow(
+            """
+            SELECT
+                user_id,
+                username,
+                display_name,
+                coins,
+                gems,
+                campaign_level,
+                created_at,
+                updated_at
+            FROM players
+            WHERE user_id = $1;
+            """,
+            user_id,
+        )
+
+
+async def change_currency(
+    pool,
+    user_id: int,
+    currency: str,
+    amount: int,
+    operation: str,
+    reason: str,
+):
+    # РџСЂРѕРІРµСЂСЏРµРј РІС…РѕРґРЅС‹Рµ РґР°РЅРЅС‹Рµ.
+    if currency not in ("coins", "gems"):
+        raise ValueError("РќРµРёР·РІРµСЃС‚РЅС‹Р№ С‚РёРї РІР°Р»СЋС‚С‹.")
+
+    if operation not in ("credit", "debit"):
+        raise ValueError("РќРµРёР·РІРµСЃС‚РЅС‹Р№ С‚РёРї РѕРїРµСЂР°С†РёРё.")
+
+    if isinstance(amount, bool) or not isinstance(amount, int) or amount <= 0:
+        raise ValueError("РЎСѓРјРјР° РґРѕР»Р¶РЅР° Р±С‹С‚СЊ РїРѕР»РѕР¶РёС‚РµР»СЊРЅС‹Рј С†РµР»С‹Рј С‡РёСЃР»РѕРј.")
+
+    if not isinstance(reason, str) or not reason.strip():
+        raise ValueError("РќРµРѕР±С…РѕРґРёРјРѕ СѓРєР°Р·Р°С‚СЊ РїСЂРёС‡РёРЅСѓ РѕРїРµСЂР°С†РёРё.")
+
+    # РќР°Р·РІР°РЅРёРµ СЃС‚РѕР»Р±С†Р° Р±РµР·РѕРїР°СЃРЅРѕ, РїРѕСЃРєРѕР»СЊРєСѓ РїСЂРѕРІРµСЂРµРЅРѕ РІС‹С€Рµ.
+    async with pool.acquire() as connection:
+        async with connection.transaction():
+
+            if operation == "credit":
+                balance = await connection.fetchval(
+                    f"""
+                    UPDATE players
+                    SET
+                        {currency} = {currency} + $2,
+                        updated_at = NOW()
+                    WHERE user_id = $1
+                    RETURNING {currency};
+                    """,
+                    user_id,
+                    amount,
+                )
+
+            else:
+                balance = await connection.fetchval(
+                    f"""
+                    UPDATE players
+                    SET
+                        {currency} = {currency} - $2,
+                        updated_at = NOW()
+                    WHERE
+                        user_id = $1
+                        AND {currency} >= $2
+                    RETURNING {currency};
+                    """,
+                    user_id,
+                    amount,
+                )
+
+            if balance is None:
+                player_exists = await connection.fetchval(
+                    """
+                    SELECT EXISTS (
+                        SELECT 1
+                        FROM players
+                        WHERE user_id = $1
+                    );
+                    """,
+                    user_id,
+                )
+
+                if not player_exists:
+                    raise PlayerNotFoundError("РРіСЂРѕРє РЅРµ РЅР°Р№РґРµРЅ.")
+
+                if operation == "debit":
+                    raise InsufficientFundsError(
+                        "РќРµРґРѕСЃС‚Р°С‚РѕС‡РЅРѕ СЃСЂРµРґСЃС‚РІ."
+                    )
+
+                raise RuntimeError("РќРµ СѓРґР°Р»РѕСЃСЊ РёР·РјРµРЅРёС‚СЊ Р±Р°Р»Р°РЅСЃ.")
+
+            # Р—Р°РїРёСЃС‹РІР°РµРј РѕРїРµСЂР°С†РёСЋ РІ РёСЃС‚РѕСЂРёСЋ.
+            await connection.execute(
+                """
+                INSERT INTO currency_transactions (
+                    user_id,
+                    currency,
+                    operation,
+                    amount,
+                    balance_after,
+                    reason
+                )
+                VALUES ($1, $2, $3, $4, $5, $6);
+                """,
+                user_id,
+                currency,
+                operation,
+                amount,
+                balance,
+                reason.strip(),
+            )
+
+            return balance
+
+
+async def add_currency(pool, user_id: int, currency: str,
+                       amount: int, reason: str):
+    return await change_currency(
+        pool,
+        user_id,
+        currency,
+        amount,
+        "credit",
+        reason,
+    )
+
+
+async def spend_currency(pool, user_id: int, currency: str,
+                         amount: int, reason: str):
+    return await change_currency(
+        pool,
+        user_id,
+        currency,
+        amount,
+        "debit",
+        reason,
+    )
+
+
+async def get_currency_history(pool, user_id: int, limit: int = 10):
+    if (
+        isinstance(limit, bool)
+        or not isinstance(limit, int)
+        or not 1 <= limit <= 100
+    ):
+        raise ValueError("Р›РёРјРёС‚ РёСЃС‚РѕСЂРёРё РґРѕР»Р¶РµРЅ Р±С‹С‚СЊ РѕС‚ 1 РґРѕ 100.")
+
+    async with pool.acquire() as connection:
+        return await connection.fetch(
+            """
+            SELECT
+                transaction_id,
+                currency,
+                operation,
+                amount,
+                balance_after,
+                reason,
+                created_at
+            FROM currency_transactions
+            WHERE user_id = $1
+            ORDER BY created_at DESC, transaction_id DESC
+            LIMIT $2;
+            """,
+            user_id,
+            limit,
+        )
+
+
+async def grant_fighter(
+    pool,
+    user_id: int,
+    fighter_name: str,
+):
+    async with pool.acquire() as connection:
+        async with connection.transaction():
+            return await _grant_fighter(
+                connection,
+                user_id,
+                fighter_name,
+            )
+
+async def get_tutorial_progress(pool, user_id: int):
+    async with pool.acquire() as connection:
+        return await connection.fetchrow(
+            """
+            SELECT
+                user_id,
+                current_step,
+                completed_at,
+                updated_at
+            FROM tutorial_progress
+            WHERE user_id = $1;
+            """,
+            user_id,
+        )
+
+
+async def set_tutorial_step(
+    pool,
+    user_id: int,
+    step: str,
+):
+    if not isinstance(step, str) or not step.strip():
+        raise ValueError("Р­С‚Р°Рї РѕР±СѓС‡РµРЅРёСЏ РЅРµ РјРѕР¶РµС‚ Р±С‹С‚СЊ РїСѓСЃС‚С‹Рј.")
+
+    step = step.strip()
+
+    async with pool.acquire() as connection:
+        result = await connection.fetchval(
+            """
+            UPDATE tutorial_progress
+            SET
+                current_step = $2,
+                completed_at = CASE
+                    WHEN $2 = 'completed'
+                    THEN COALESCE(completed_at, NOW())
+                    ELSE completed_at
+                END,
+                updated_at = NOW()
+            WHERE user_id = $1
+            RETURNING user_id;
+            """,
+            user_id,
+            step,
+        )
+
+        return result is not None
+
+async def complete_tutorial(pool, user_id: int):
+    async with pool.acquire() as connection:
+        async with connection.transaction():
+            progress = await connection.fetchrow(
+                """
+                SELECT current_step, completed_at
+                FROM tutorial_progress
+                WHERE user_id = $1
+                FOR UPDATE;
+                """,
+                user_id,
+            )
+
+            if progress is None:
+                raise PlayerNotFoundError(
+                    "РџСЂРѕРіСЂРµСЃСЃ РѕР±СѓС‡РµРЅРёСЏ РёРіСЂРѕРєР° РЅРµ РЅР°Р№РґРµРЅ."
+                )
+
+            if progress["completed_at"] is not None:
+                return False
+
+            await _grant_fighter(connection, user_id, "РџРѕРєРѕ")
+
+            await connection.execute(
+                """
+                UPDATE tutorial_progress
+                SET
+                    current_step = 'completed',
+                    completed_at = NOW(),
+                    updated_at = NOW()
+                WHERE user_id = $1;
+                """,
+                user_id,
+            )
+
+            return True
+
+========== C:\Users\stoly\BrawlFights\game\abilities.py ==========
+from __future__ import annotations
+
+import random
+from game.action_executor import ActionResult, UnitMovement
+from game.battle import Battle
+from game.targeting import get_column, get_row
+
+
+def _movement(battle: Battle, unit_id: int, position: int):
+    unit = battle.get_unit(unit_id)
+    if unit is None or not unit.is_alive:
+        return None
+
+    old_position = unit.position
+    if old_position == position or not battle.move_unit(unit_id, position):
+        return None
+
+    return UnitMovement(
+        unit_id=unit_id,
+        from_position=old_position,
+        to_position=position,
+    )
+
+
+def _result(unit_id, target_id, damage, movements=()):
+    return ActionResult(
+        unit_id=unit_id,
+        kind="ability",
+        target_id=target_id,
+        damage=damage,
+        affected_target_ids=(target_id,) if target_id is not None else (),
+        movements=tuple(movements),
+    )
+
+
+def _free_positions(battle: Battle):
+    return [
+        position for position in range(1, 26)
+        if battle.get_unit_at(position) is None
+    ]
+
+
+def create_el_primo_super(damage: int):
+    if damage < 0:
+        raise ValueError("Урон не может быть отрицательным.")
+
+    def handler(battle: Battle, unit_id: int, target_id: int | None):
+        primo = battle.get_unit(unit_id)
+        enemies = battle.get_alive_units(
+            "enemy" if primo.side == "player" else "player"
+        )
+        if not enemies:
+            raise ValueError("Нет живых противников.")
+
+        target = random.choice(enemies)
+        row, column = get_row(target.position), get_column(target.position)
+
+        adjacent = [
+            (row + dr, column + dc)
+            for dr in (-1, 0, 1)
+            for dc in (-1, 0, 1)
+            if (dr, dc) != (0, 0)
+        ]
+        positions = [
+            r * 5 + c + 1
+            for r, c in adjacent
+            if 0 <= r < 5 and 0 <= c < 5
+            and battle.get_unit_at(r * 5 + c + 1) is None
+        ]
+
+        movements = []
+        if positions:
+            destination = random.choice(positions)
+            move = _movement(battle, unit_id, destination)
+            if move:
+                movements.append(move)
+
+        actual_damage = battle.apply_damage(target.unit_id, damage)
+        result = _result(unit_id, target.unit_id, actual_damage, movements)
+        result.battle_finished = battle.is_finished
+        result.winner = battle.winner
+        return result
+
+    return handler
+
+
+def create_piper_super(damage: int):
+    if damage < 0:
+        raise ValueError("Урон не может быть отрицательным.")
+
+    def handler(battle: Battle, unit_id: int, target_id: int | None):
+        piper = battle.get_unit(unit_id)
+        enemies = battle.get_alive_units(
+            "enemy" if piper.side == "player" else "player"
+        )
+        if not enemies:
+            raise ValueError("Нет живых противников.")
+
+        # Цель выбирается до перемещения.
+        target = min(
+            enemies,
+            key=lambda enemy: (
+                abs(get_row(enemy.position) - get_row(piper.position))
+                + abs(get_column(enemy.position) - get_column(piper.position)),
+                enemy.position,
+            ),
+        )
+
+        actual_damage = battle.apply_damage(target.unit_id, damage)
+
+        # После выстрела ищем лучшую свободную клетку:
+        # приоритет верхнему ряду, затем удалённости врагов в колонке.
+        candidates = _free_positions(battle)
+        if candidates:
+            def position_score(position):
+                row = get_row(position)
+                column = get_column(position)
+                same_column = [
+                    abs(get_row(enemy.position) - row)
+                    for enemy in enemies
+                    if enemy.is_alive and get_column(enemy.position) == column
+                ]
+                nearest_distance = min(same_column) if same_column else 99
+                return (row == 0, nearest_distance, -row, -column)
+
+            destination = max(candidates, key=position_score)
+            move = _movement(battle, unit_id, destination)
+            movements = (move,) if move else ()
+        else:
+            movements = ()
+
+        result = _result(unit_id, target.unit_id, actual_damage, movements)
+        result.battle_finished = battle.is_finished
+        result.winner = battle.winner
+        return result
+
+    return handler
+
+
+def register_core_abilities(executor, damage_values: dict[str, int]):
+    executor.register_ability(
+        "el_primo_super",
+        create_el_primo_super(damage_values["el_primo_super"]),
+    )
+    executor.register_ability(
+        "piper_super",
+        create_piper_super(damage_values["piper_super"]),
+    )
+
+
+========== C:\Users\stoly\BrawlFights\game\action_executor.py ==========
+
+from dataclasses import dataclass
+from typing import Callable, Literal
+
+from game.ai import AIAction
+from game.battle import Battle
+from game.targeting import (
+    AttackType,
+    get_available_targets,
+    resolve_attack_targets,
+)
+from game.turn_manager import TurnManager
+
+
+ActionKind = Literal["attack", "defend", "ability"]
+
+
+@dataclass
+class UnitMovement:
+    unit_id: int
+    from_position: int
+    to_position: int
+
+
+@dataclass
+class ActionResult:
+    unit_id: int
+    kind: ActionKind
+    target_id: int | None = None
+    damage: int = 0
+    shield_applied: bool = False
+    skipped: bool = False
+    battle_finished: bool = False
+    winner: str | None = None
+    affected_target_ids: tuple[int, ...] = ()
+    movements: tuple[UnitMovement, ...] = ()
+
+
+@dataclass
+class ActionCommand:
+    unit_id: int
+    kind: ActionKind
+    target_id: int | None = None
+    attack_type: AttackType = "normal"
+    shield_percent: int | None = None
+    shield_duration: int | None = None
+    ability_id: str | None = None
+
+
+AbilityHandler = Callable[
+    [Battle, int, int | None],
+    ActionResult,
+]
+
+
+class ActionExecutor:
+    def __init__(
+        self,
+        battle: Battle,
+        turn_manager: TurnManager,
+    ):
+        self.battle = battle
+        self.turn_manager = turn_manager
+        self.ability_handlers: dict[str, AbilityHandler] = {}
+
+    def register_ability(
+        self,
+        ability_id: str,
+        handler: AbilityHandler,
+    ) -> None:
+        if not ability_id:
+            raise ValueError("РќРµРѕР±С…РѕРґРёРјРѕ СѓРєР°Р·Р°С‚СЊ ID СЃРїРѕСЃРѕР±РЅРѕСЃС‚Рё.")
+
+        if ability_id in self.ability_handlers:
+            raise ValueError("РўР°РєР°СЏ СЃРїРѕСЃРѕР±РЅРѕСЃС‚СЊ СѓР¶Рµ Р·Р°СЂРµРіРёСЃС‚СЂРёСЂРѕРІР°РЅР°.")
+
+        self.ability_handlers[ability_id] = handler
+
+    def execute_ai_action(self, action: AIAction) -> ActionResult:
+        command = ActionCommand(
+            unit_id=action.unit_id,
+            kind=action.kind,
+            target_id=action.target_id,
+            attack_type=action.attack_type or "normal",
+            ability_id=action.ability_id,
+        )
+
+        return self.execute(command)
+
+    def execute(self, action: ActionCommand) -> ActionResult:
+        if self.battle.is_finished:
+            raise RuntimeError("Р‘РѕР№ СѓР¶Рµ Р·Р°РІРµСЂС€С‘РЅ.")
+
+        unit = self.battle.get_unit(action.unit_id)
+
+        if unit is None or not unit.is_alive:
+            raise ValueError("Р‘РѕРµС† РЅРµ РЅР°Р№РґРµРЅ РёР»Рё СѓР¶Рµ РїРѕР±РµР¶РґС‘РЅ.")
+
+        if unit.side != self.turn_manager.get_current_side():
+            raise ValueError("РЎРµР№С‡Р°СЃ РѕС‡РµСЂРµРґСЊ РґСЂСѓРіРѕР№ СЃС‚РѕСЂРѕРЅС‹.")
+
+        if self.turn_manager.has_unit_acted(unit.unit_id):
+            raise ValueError("Р­С‚РѕС‚ Р±РѕРµС† СѓР¶Рµ СЃРѕРІРµСЂС€РёР» РґРµР№СЃС‚РІРёРµ.")
+
+        if self.turn_manager.try_skip_stunned_unit(unit.unit_id):
+            return self._result(
+                unit_id=unit.unit_id,
+                kind=action.kind,
+                skipped=True,
+            )
+
+        if action.kind == "attack":
+            result = self._execute_attack(action)
+
+        elif action.kind == "defend":
+            result = self._execute_defend(action)
+
+        elif action.kind == "ability":
+            result = self._execute_ability(action)
+
+        else:
+            raise ValueError(f"РќРµРёР·РІРµСЃС‚РЅРѕРµ РґРµР№СЃС‚РІРёРµ: {action.kind}")
+
+        if not self.battle.is_finished:
+            self.turn_manager.complete_action(unit.unit_id)
+
+        result.battle_finished = self.battle.is_finished
+        result.winner = self.battle.winner
+
+        return result
+
+    def _execute_attack(
+        self,
+        action: ActionCommand,
+    ) -> ActionResult:
+        attacker = self.battle.get_unit(action.unit_id)
+
+        available_targets = get_available_targets(
+            self.battle,
+            attacker,
+            attack_type=action.attack_type,
+        )
+
+        if action.attack_type == "all":
+            selected_target = None
+        else:
+            selected_target = next(
+                (
+                    unit for unit in available_targets
+                    if unit.unit_id == action.target_id
+                ),
+                None,
+            )
+
+            if selected_target is None:
+                raise ValueError(
+                    "????????? ???? ?????????? ??? ?????."
+                )
+
+        targets = resolve_attack_targets(
+            self.battle,
+            attacker,
+            selected_target,
+            attack_type=action.attack_type,
+        )
+
+        if not targets:
+            raise ValueError("??? ????? ??? ???? ?????.")
+
+        total_damage = 0
+        affected_target_ids = []
+
+        for target in targets:
+            damage = self.battle.apply_damage(
+                target.unit_id,
+                attacker.attack,
+            )
+            total_damage += damage
+            affected_target_ids.append(target.unit_id)
+
+        self.battle.charge_super(attacker.unit_id)
+
+        return self._result(
+            unit_id=attacker.unit_id,
+            kind="attack",
+            target_id=selected_target.unit_id if selected_target else None,
+            damage=total_damage,
+            affected_target_ids=tuple(affected_target_ids),
+        )
+
+    def _execute_defend(
+        self,
+        action: ActionCommand,
+    ) -> ActionResult:
+        if action.shield_percent is None:
+            raise ValueError("РќРµ СѓРєР°Р·Р°РЅ РїСЂРѕС†РµРЅС‚ С‰РёС‚Р°.")
+
+        if action.shield_duration is None:
+            raise ValueError("РќРµ СѓРєР°Р·Р°РЅР° РґР»РёС‚РµР»СЊРЅРѕСЃС‚СЊ С‰РёС‚Р°.")
+
+        applied = self.battle.apply_percent_shield(
+            target_id=action.unit_id,
+            source_id=action.unit_id,
+            duration=action.shield_duration,
+            reduction_percent=action.shield_percent,
+        )
+
+        if not applied:
+            raise ValueError("РќРµ СѓРґР°Р»РѕСЃСЊ РЅР°Р»РѕР¶РёС‚СЊ С‰РёС‚.")
+
+        return self._result(
+            unit_id=action.unit_id,
+            kind="defend",
+            shield_applied=True,
+        )
+
+    def _execute_ability(
+        self,
+        action: ActionCommand,
+    ) -> ActionResult:
+        if not action.ability_id:
+            raise ValueError("РќРµ СѓРєР°Р·Р°РЅ ID СЃРїРѕСЃРѕР±РЅРѕСЃС‚Рё.")
+
+        handler = self.ability_handlers.get(action.ability_id)
+
+        if handler is None:
+            raise ValueError(
+                f"РћР±СЂР°Р±РѕС‚С‡РёРє СЃРїРѕСЃРѕР±РЅРѕСЃС‚Рё РЅРµ Р·Р°СЂРµРіРёСЃС‚СЂРёСЂРѕРІР°РЅ: "
+                f"{action.ability_id}"
+            )
+
+        result = handler(
+            self.battle,
+            action.unit_id,
+            action.target_id,
+        )
+
+        if result.unit_id != action.unit_id:
+            raise ValueError("РћР±СЂР°Р±РѕС‚С‡РёРє РІРµСЂРЅСѓР» РЅРµРІРµСЂРЅС‹Р№ ID Р±РѕР№С†Р°.")
+
+        return result
+
+    def _result(
+        self,
+        unit_id: int,
+        kind: ActionKind,
+        target_id: int | None = None,
+        damage: int = 0,
+        shield_applied: bool = False,
+        skipped: bool = False,
+        affected_target_ids: tuple[int, ...] = (),
+    ) -> ActionResult:
+        return ActionResult(
+            unit_id=unit_id,
+            kind=kind,
+            target_id=target_id,
+            damage=damage,
+            shield_applied=shield_applied,
+            skipped=skipped,
+            battle_finished=self.battle.is_finished,
+            winner=self.battle.winner,
+            affected_target_ids=affected_target_ids,
+        )
+
+
+
+========== C:\Users\stoly\BrawlFights\game\ai.py ==========
+
+from __future__ import annotations
+
+import random
+from dataclasses import dataclass
+from typing import Literal
+
+from game.battle import Battle, BattleUnit
+from game.targeting import AttackType, get_available_targets
+
+
+ActionKind = Literal["attack", "ability", "defend"]
+
+
+@dataclass
+class AIOption:
+    """
+    Р’Р°СЂРёР°РЅС‚ РґРµР№СЃС‚РІРёСЏ, РєРѕС‚РѕСЂС‹Р№ РґРѕСЃС‚СѓРїРµРЅ РєРѕРЅРєСЂРµС‚РЅРѕРјСѓ РІСЂР°РіСѓ.
+
+    attack:
+        РћР±С‹С‡РЅР°СЏ Р°С‚Р°РєР°. РСЃРїРѕР»СЊР·СѓРµС‚ attack_type.
+
+    ability:
+        РЎРїРѕСЃРѕР±РЅРѕСЃС‚СЊ. ability_id Р·Р°РґР°С‘С‚СЃСЏ РёРіСЂРѕРІРѕР№ Р»РѕРіРёРєРѕР№.
+        target_ids РјРѕР¶РЅРѕ СѓРєР°Р·Р°С‚СЊ, РµСЃР»Рё СЃРїРѕСЃРѕР±РЅРѕСЃС‚СЊ С‚СЂРµР±СѓРµС‚ С†РµР»СЊ.
+
+    defend:
+        Р—Р°С‰РёС‚Р°. Р”РѕР±Р°РІР»СЏС‚СЊ СЌС‚РѕС‚ РІР°СЂРёР°РЅС‚ С‚РѕР»СЊРєРѕ С‚РѕРіРґР°,
+        РєРѕРіРґР° РІСЂР°РіСѓ СЂР°Р·СЂРµС€РµРЅРѕ Р·Р°С‰РёС‰Р°С‚СЊСЃСЏ.
+    """
+    kind: ActionKind
+    attack_type: AttackType = "normal"
+    ability_id: str | None = None
+    target_ids: list[int] | None = None
+
+
+@dataclass
+class AIAction:
+    """Р РµС€РµРЅРёРµ РР РЅР° РѕРґРёРЅ С…РѕРґ."""
+    unit_id: int
+    kind: ActionKind
+    target_id: int | None = None
+    attack_type: AttackType | None = None
+    ability_id: str | None = None
+
+
+class EnemyAI:
+    def __init__(self):
+        self.acted_unit_ids: set[int] = set()
+
+    def begin_turn(self) -> None:
+        """РќР°С‡РёРЅР°РµС‚ РЅРѕРІС‹Р№ С…РѕРґ РєРѕРјР°РЅРґС‹ РїСЂРѕС‚РёРІРЅРёРєРѕРІ."""
+        self.acted_unit_ids.clear()
+
+    def _get_ability_targets(
+        self,
+        battle: Battle,
+        attacker: BattleUnit,
+        option: AIOption,
+    ) -> list[BattleUnit]:
+        """Р’РѕР·РІСЂР°С‰Р°РµС‚ РґРѕРїСѓСЃС‚РёРјС‹Рµ С†РµР»Рё СЃРїРѕСЃРѕР±РЅРѕСЃС‚Рё."""
+        if option.target_ids is None:
+            return []
+
+        enemies = battle.get_alive_units(
+            "player" if attacker.side == "enemy" else "enemy"
+        )
+
+        allowed_ids = set(option.target_ids)
+
+        return [
+            unit for unit in enemies
+            if unit.unit_id in allowed_ids
+        ]
+
+    def _prepare_option(
+        self,
+        battle: Battle,
+        attacker: BattleUnit,
+        option: AIOption,
+    ) -> AIAction | None:
+        """РџСЂРѕРІРµСЂСЏРµС‚ РІР°СЂРёР°РЅС‚ РґРµР№СЃС‚РІРёСЏ Рё РіРѕС‚РѕРІРёС‚ РµРіРѕ Рє РІС‹РїРѕР»РЅРµРЅРёСЋ."""
+
+        if option.kind == "attack":
+            targets = get_available_targets(
+                battle,
+                attacker,
+                attack_type=option.attack_type,
+            )
+
+            if not targets:
+                return None
+
+            target = random.choice(targets)
+
+            return AIAction(
+                unit_id=attacker.unit_id,
+                kind="attack",
+                target_id=target.unit_id,
+                attack_type=option.attack_type,
+            )
+
+        if option.kind == "ability":
+            if not option.ability_id:
+                raise ValueError(
+                    "Р”Р»СЏ СЃРїРѕСЃРѕР±РЅРѕСЃС‚Рё РЅРµРѕР±С…РѕРґРёРјРѕ СѓРєР°Р·Р°С‚СЊ ability_id."
+                )
+
+            target_id = None
+
+            if option.target_ids is not None:
+                targets = self._get_ability_targets(
+                    battle,
+                    attacker,
+                    option,
+                )
+
+                if not targets:
+                    return None
+
+                target = random.choice(targets)
+                target_id = target.unit_id
+
+            return AIAction(
+                unit_id=attacker.unit_id,
+                kind="ability",
+                target_id=target_id,
+                ability_id=option.ability_id,
+            )
+
+        if option.kind == "defend":
+            return AIAction(
+                unit_id=attacker.unit_id,
+                kind="defend",
+            )
+
+        raise ValueError(f"РќРµРёР·РІРµСЃС‚РЅРѕРµ РґРµР№СЃС‚РІРёРµ РР: {option.kind}")
+
+    def choose_action(
+        self,
+        battle: Battle,
+        attacker: BattleUnit,
+        available_options: list[AIOption],
+    ) -> AIAction | None:
+        """
+        Р’С‹Р±РёСЂР°РµС‚ СЃР»СѓС‡Р°Р№РЅРѕРµ РґРѕСЃС‚СѓРїРЅРѕРµ РґРµР№СЃС‚РІРёРµ.
+
+        РћРґРёРЅ РІСЂР°Рі РјРѕР¶РµС‚ РїРѕР»СѓС‡РёС‚СЊ РЅРµ Р±РѕР»РµРµ РѕРґРЅРѕРіРѕ РґРµР№СЃС‚РІРёСЏ
+        Р·Р° РѕРґРёРЅ С…РѕРґ РєРѕРјР°РЅРґС‹ РїСЂРѕС‚РёРІРЅРёРєРѕРІ.
+        """
+        if battle.is_finished:
+            return None
+
+        if attacker.side != "enemy":
+            raise ValueError("EnemyAI РјРѕР¶РµС‚ СѓРїСЂР°РІР»СЏС‚СЊ С‚РѕР»СЊРєРѕ РІСЂР°РіР°РјРё.")
+
+        if not attacker.is_alive:
+            return None
+
+        if attacker.unit_id in self.acted_unit_ids:
+            return None
+
+        valid_actions = []
+
+        for option in available_options:
+            action = self._prepare_option(
+                battle,
+                attacker,
+                option,
+            )
+
+            if action is not None:
+                valid_actions.append(action)
+
+        if not valid_actions:
+            return None
+
+        selected_action = random.choice(valid_actions)
+
+        self.acted_unit_ids.add(attacker.unit_id)
+
+        return selected_action
+	
+
+========== C:\Users\stoly\BrawlFights\game\battle.py ==========
+
+from dataclasses import dataclass, field
+from typing import Literal
+
+
+Side = Literal["player", "enemy"]
+
+
+@dataclass
+class Effect:
+    name: str
+    duration: int
+    power: int = 0
+    source_id: int | None = None
+
+
+@dataclass
+class BattleUnit:
+    unit_id: int
+    fighter_name: str
+    side: Side
+    position: int
+    max_health: int
+    attack: int
+    defense: int
+    current_health: int | None = None
+    super_charge: int = 0
+    effects: dict[str, Effect] = field(default_factory=dict)
+    is_alive: bool = True
+
+    def __post_init__(self):
+        if self.current_health is None:
+            self.current_health = self.max_health
+
+        if self.max_health <= 0:
+            raise ValueError("РњР°РєСЃРёРјР°Р»СЊРЅРѕРµ Р·РґРѕСЂРѕРІСЊРµ РґРѕР»Р¶РЅРѕ Р±С‹С‚СЊ Р±РѕР»СЊС€Рµ РЅСѓР»СЏ.")
+
+        if not 0 <= self.current_health <= self.max_health:
+            raise ValueError("РќРµРєРѕСЂСЂРµРєС‚РЅРѕРµ С‚РµРєСѓС‰РµРµ Р·РґРѕСЂРѕРІСЊРµ.")
+
+        if not 0 <= self.super_charge <= 100:
+            raise ValueError("Р—Р°СЂСЏРґ СЃСѓРїРµСЂР° РґРѕР»Р¶РµРЅ Р±С‹С‚СЊ РѕС‚ 0 РґРѕ 100.")
+
+        if not 1 <= self.position <= 25:
+            raise ValueError("РџРѕР·РёС†РёСЏ РґРѕР»Р¶РЅР° Р±С‹С‚СЊ РѕС‚ 1 РґРѕ 25.")
+
+        if self.side not in ("player", "enemy"):
+            raise ValueError("РќРµРёР·РІРµСЃС‚РЅР°СЏ СЃС‚РѕСЂРѕРЅР° Р±РѕСЏ.")
+
+        self.is_alive = self.current_health > 0
+
+
+class Battle:
+    PLAYER_POSITIONS = set(range(1, 11))
+    ENEMY_POSITIONS = set(range(16, 26))
+
+    def __init__(self, tutorial: bool = False):
+        self.units: dict[int, BattleUnit] = {}
+        self.tutorial = tutorial
+        self.super_charge_per_attack = 30 if tutorial else 9
+        self.is_finished = False
+        self.winner: Side | None = None
+
+    def add_unit(self, unit: BattleUnit) -> None:
+        if self.is_finished:
+            raise RuntimeError("Р‘РѕР№ СѓР¶Рµ Р·Р°РІРµСЂС€С‘РЅ.")
+
+        if unit.unit_id in self.units:
+            raise ValueError("Р‘РѕРµС† СЃ С‚Р°РєРёРј ID СѓР¶Рµ РґРѕР±Р°РІР»РµРЅ.")
+
+        if any(
+            existing.position == unit.position
+            for existing in self.units.values()
+        ):
+            raise ValueError("Р­С‚Р° РєР»РµС‚РєР° СѓР¶Рµ Р·Р°РЅСЏС‚Р°.")
+
+        if unit.side == "player":
+            allowed = self.PLAYER_POSITIONS
+        else:
+            allowed = self.ENEMY_POSITIONS
+
+        if unit.position not in allowed:
+            raise ValueError(
+                f"РџРѕР·РёС†РёСЏ {unit.position} РЅРµРґРѕСЃС‚СѓРїРЅР° РґР»СЏ СЃС‚РѕСЂРѕРЅС‹ {unit.side}."
+            )
+
+        self.units[unit.unit_id] = unit
+
+    def move_unit(self, unit_id: int, new_position: int) -> bool:
+        if self.is_finished:
+            raise RuntimeError("?????? ?????????? ?????? ????? ?????????? ???.")
+
+        if not 1 <= new_position <= 25:
+            raise ValueError("??????? ?????? ???? ?? 1 ?? 25.")
+
+        unit = self.get_unit(unit_id)
+
+        if unit is None or not unit.is_alive:
+            return False
+
+        if unit.position == new_position:
+            return True
+
+        occupant = self.get_unit_at(new_position)
+
+        if occupant is not None:
+            return False
+
+        unit.position = new_position
+        return True
+
+    def get_unit(self, unit_id: int) -> BattleUnit | None:
+        return self.units.get(unit_id)
+
+    def get_alive_units(
+        self,
+        side: Side | None = None,
+    ) -> list[BattleUnit]:
+        result = [
+            unit for unit in self.units.values()
+            if unit.is_alive
+        ]
+
+        if side is not None:
+            result = [
+                unit for unit in result
+                if unit.side == side
+            ]
+
+        return sorted(result, key=lambda unit: unit.position)
+
+    def get_unit_at(self, position: int) -> BattleUnit | None:
+        for unit in self.units.values():
+            if unit.position == position and unit.is_alive:
+                return unit
+
+        return None
+
+    def apply_damage(
+        self,
+    target_id: int,
+        damage: int,
+    ) -> int:
+        if damage < 0:
+            raise ValueError("РЈСЂРѕРЅ РЅРµ РјРѕР¶РµС‚ Р±С‹С‚СЊ РѕС‚СЂРёС†Р°С‚РµР»СЊРЅС‹Рј.")
+
+        target = self.get_unit(target_id)
+
+        if target is None or not target.is_alive:
+            return 0
+
+        actual_damage = damage
+
+        shields = [
+            effect
+            for effect in target.effects.values()
+            if effect.name == "percent_shield"
+        ]
+
+        for shield in shields:
+            actual_damage = (
+                actual_damage * (100 - shield.power)
+            ) // 100
+
+        actual_damage = min(actual_damage, target.current_health)
+        target.current_health -= actual_damage
+
+        if target.current_health <= 0:
+            target.current_health = 0
+            target.is_alive = False
+            target.effects.clear()
+
+        self.check_victory()
+        return actual_damage
+
+    def heal(self, target_id: int, amount: int) -> int:
+        if amount < 0:
+            raise ValueError("Р›РµС‡РµРЅРёРµ РЅРµ РјРѕР¶РµС‚ Р±С‹С‚СЊ РѕС‚СЂРёС†Р°С‚РµР»СЊРЅС‹Рј.")
+
+        target = self.get_unit(target_id)
+
+        if target is None or not target.is_alive:
+            return 0
+
+        old_health = target.current_health
+        target.current_health = min(
+            target.max_health,
+            target.current_health + amount,
+        )
+
+        return target.current_health - old_health
+
+    def charge_super(
+        self,
+        unit_id: int,
+        amount: int | None = None,
+    ) -> int:
+        unit = self.get_unit(unit_id)
+
+        if unit is None or not unit.is_alive:
+            return 0
+
+        if "stun" in unit.effects:
+            return 0
+
+        charge = (
+            self.super_charge_per_attack
+            if amount is None
+            else amount
+        )
+
+        if charge < 0:
+            raise ValueError("Р—Р°СЂСЏРґ РЅРµ РјРѕР¶РµС‚ Р±С‹С‚СЊ РѕС‚СЂРёС†Р°С‚РµР»СЊРЅС‹Рј.")
+
+        old_charge = unit.super_charge
+        unit.super_charge = min(100, old_charge + charge)
+
+        return unit.super_charge - old_charge
+
+    def apply_stun(self, target_id: int, duration: int = 1) -> bool:
+        return self._apply_effect(
+            target_id,
+            Effect(name="stun", duration=duration),
+        )
+
+    def apply_poison(
+        self,
+        target_id: int,
+        duration: int,
+        damage: int,
+    ) -> bool:
+        if damage < 0:
+            raise ValueError("РЈСЂРѕРЅ СЏРґР° РЅРµ РјРѕР¶РµС‚ Р±С‹С‚СЊ РѕС‚СЂРёС†Р°С‚РµР»СЊРЅС‹Рј.")
+
+        return self._apply_effect(
+            target_id,
+            Effect(
+                name="poison",
+                duration=duration,
+                power=damage,
+            ),
+        )
+
+    def _apply_effect(
+        self,
+        target_id: int,
+        effect: Effect,
+    ) -> bool:
+        if effect.duration <= 0:
+            raise ValueError("Р”Р»РёС‚РµР»СЊРЅРѕСЃС‚СЊ СЌС„С„РµРєС‚Р° РґРѕР»Р¶РЅР° Р±С‹С‚СЊ Р±РѕР»СЊС€Рµ РЅСѓР»СЏ.")
+
+        target = self.get_unit(target_id)
+
+        if target is None or not target.is_alive:
+            return False
+
+        # РџРѕРІС‚РѕСЂРЅРѕРµ РЅР°Р»РѕР¶РµРЅРёРµ Р·Р°РјРµРЅСЏРµС‚ СЌС„С„РµРєС‚,
+        # Р° РЅРµ СЃРєР»Р°РґС‹РІР°РµС‚ РµРіРѕ РґР»РёС‚РµР»СЊРЅРѕСЃС‚СЊ РёР»Рё СЃРёР»Сѓ.
+        target.effects[effect.name] = effect
+        return True
+
+    def consume_stun(self, unit_id: int) -> bool:
+        """
+        РџСЂРѕРІРµСЂСЏРµС‚, РѕРіР»СѓС€С‘РЅ Р»Рё Р±РѕРµС† РІ РЅР°С‡Р°Р»Рµ РµРіРѕ С…РѕРґР°.
+        Р’РѕР·РІСЂР°С‰Р°РµС‚ True, РµСЃР»Рё Р±РѕРµС† РїСЂРѕРїСѓСЃРєР°РµС‚ С…РѕРґ.
+        """
+        unit = self.get_unit(unit_id)
+
+        if unit is None or not unit.is_alive:
+            return False
+
+        stun = unit.effects.get("stun")
+
+        if stun is None:
+            return False
+
+        stun.duration -= 1
+
+        if stun.duration <= 0:
+            del unit.effects["stun"]
+
+        return True
+
+    def tick_effects(self, unit_id: int) -> list[int]:
+        """
+        РћР±СЂР°Р±Р°С‚С‹РІР°РµС‚ РѕС‚СЂР°РІР»РµРЅРёРµ Рё СѓРјРµРЅСЊС€Р°РµС‚ РґР»РёС‚РµР»СЊРЅРѕСЃС‚СЊ
+        СЌС„С„РµРєС‚РѕРІ РїРѕСЃР»Рµ РѕР±СЂР°Р±РѕС‚РєРё С…РѕРґР° Р±РѕР№С†Р°.
+
+        Р’РѕР·РІСЂР°С‰Р°РµС‚ СЃРїРёСЃРѕРє С„Р°РєС‚РёС‡РµСЃРєРё РЅР°РЅРµСЃС‘РЅРЅРѕРіРѕ СѓСЂРѕРЅР°.
+        """
+        unit = self.get_unit(unit_id)
+
+        if unit is None or not unit.is_alive:
+            return []
+
+        poison = unit.effects.get("poison")
+        damage_results = []
+
+        if poison is not None:
+            damage = self.apply_damage(unit_id, poison.power)
+            damage_results.append(damage)
+
+            if not unit.is_alive:
+                return damage_results
+
+        for effect_name in list(unit.effects):
+            effect = unit.effects[effect_name]
+
+            # РћРіР»СѓС€РµРЅРёРµ СѓРјРµРЅСЊС€Р°РµС‚СЃСЏ С‚РѕР»СЊРєРѕ РїСЂРё РїСЂРѕРїСѓСЃРєРµ С…РѕРґР°.
+            if effect_name == "stun":
+                continue
+
+            effect.duration -= 1
+
+            if effect.duration <= 0:
+                del unit.effects[effect_name]
+
+        return damage_results
+
+    def check_victory(self) -> Side | None:
+        if self.is_finished:
+            return self.winner
+
+        players_alive = self.get_alive_units("player")
+        enemies_alive = self.get_alive_units("enemy")
+
+        if not players_alive:
+            self.is_finished = True
+            self.winner = "enemy"
+
+        elif not enemies_alive:
+            self.is_finished = True
+            self.winner = "player"
+
+        return self.winner
+
+    def get_board(self) -> list[list[BattleUnit | None]]:
+        board = [
+            [None for _ in range(5)]
+            for _ in range(5)
+        ]
+
+        for unit in self.units.values():
+            if unit.is_alive:
+                row = (unit.position - 1) // 5
+                column = (unit.position - 1) % 5
+                board[row][column] = unit
+
+        return board
+    def apply_percent_shield(
+        self,
+        target_id: int,
+        source_id: int,
+        duration: int,
+        reduction_percent: int,
+    ) -> bool:
+        if duration <= 0:
+            raise ValueError("Р”Р»РёС‚РµР»СЊРЅРѕСЃС‚СЊ С‰РёС‚Р° РґРѕР»Р¶РЅР° Р±С‹С‚СЊ Р±РѕР»СЊС€Рµ РЅСѓР»СЏ.")
+
+        if not 0 < reduction_percent <= 100:
+            raise ValueError("РџСЂРѕС†РµРЅС‚ С‰РёС‚Р° РґРѕР»Р¶РµРЅ Р±С‹С‚СЊ РѕС‚ 1 РґРѕ 100.")
+
+        target = self.get_unit(target_id)
+
+        if target is None or not target.is_alive:
+            return False
+
+        effect_key = f"shield:{source_id}"
+        existing = target.effects.get(effect_key)
+
+        if existing is not None:
+            if existing.power != reduction_percent:
+                raise ValueError(
+                    "РћРґРёРЅ РёСЃС‚РѕС‡РЅРёРє РЅРµ РјРѕР¶РµС‚ РЅР°РєР»Р°РґС‹РІР°С‚СЊ С‰РёС‚С‹ "
+                    "СЃ СЂР°Р·РЅС‹Рј РїСЂРѕС†РµРЅС‚РѕРј СЃРЅРёР¶РµРЅРёСЏ СѓСЂРѕРЅР°."
+                )
+
+            existing.duration = duration
+            return True
+
+        target.effects[effect_key] = Effect(
+            name="percent_shield",
+            duration=duration,
+            power=reduction_percent,
+            source_id=source_id,
+        )
+
+        return True	
+
+
+========== C:\Users\stoly\BrawlFights\game\campaign.py ==========
+
+CAMPAIGN_LEVELS = {
+    level: {
+        "level": level,
+        "name": f"РЈСЂРѕРІРµРЅСЊ {level}",
+        "tutorial": level <= 5,
+    }
+    for level in range(1, 26)
+}
+
+
+def get_campaign_level(level: int) -> dict | None:
+    """Р’РѕР·РІСЂР°С‰Р°РµС‚ РґР°РЅРЅС‹Рµ СѓСЂРѕРІРЅСЏ РёР»Рё None, РµСЃР»Рё СѓСЂРѕРІРµРЅСЊ РЅРµ СЃСѓС‰РµСЃС‚РІСѓРµС‚."""
+    return CAMPAIGN_LEVELS.get(level)
+
+
+def get_campaign_levels() -> list[dict]:
+    """Р’РѕР·РІСЂР°С‰Р°РµС‚ РІСЃРµ СѓСЂРѕРІРЅРё РєР°РјРїР°РЅРёРё РїРѕ РїРѕСЂСЏРґРєСѓ."""
+    return list(CAMPAIGN_LEVELS.values())
+
+
+def is_tutorial_level(level: int) -> bool:
+    """РџСЂРѕРІРµСЂСЏРµС‚, РѕС‚РЅРѕСЃРёС‚СЃСЏ Р»Рё СѓСЂРѕРІРµРЅСЊ Рє РѕР±СѓС‡РµРЅРёСЋ."""
+    level_data = get_campaign_level(level)
+
+    if level_data is None:
+        return False
+
+    return level_data["tutorial"]
+
+
+def validate_campaign() -> None:
+    """РџСЂРѕРІРµСЂСЏРµС‚ С†РµР»РѕСЃС‚РЅРѕСЃС‚СЊ РєР°С‚Р°Р»РѕРіР° РєР°РјРїР°РЅРёРё."""
+    if len(CAMPAIGN_LEVELS) != 25:
+        raise ValueError("РљР°РјРїР°РЅРёСЏ РґРѕР»Р¶РЅР° СЃРѕРґРµСЂР¶Р°С‚СЊ СЂРѕРІРЅРѕ 25 СѓСЂРѕРІРЅРµР№.")
+
+    for level in range(1, 26):
+        level_data = get_campaign_level(level)
+
+        if level_data is None:
+            raise ValueError(f"РћС‚СЃСѓС‚СЃС‚РІСѓРµС‚ СѓСЂРѕРІРµРЅСЊ {level}.")
+
+        if level_data["level"] != level:
+            raise ValueError(f"РќРµРІРµСЂРЅС‹Р№ РЅРѕРјРµСЂ СѓСЂРѕРІРЅСЏ {level}.")
+
+        if level_data["tutorial"] != (level <= 5):
+            raise ValueError(
+                f"РќРµРІРµСЂРЅР°СЏ РїСЂРёРЅР°РґР»РµР¶РЅРѕСЃС‚СЊ СѓСЂРѕРІРЅСЏ {level} Рє РѕР±СѓС‡РµРЅРёСЋ."
+            )
+
+
+========== C:\Users\stoly\BrawlFights\game\targeting.py ==========
+from __future__ import annotations
+
+from typing import Literal
+
+from game.battle import Battle, BattleUnit, Side
+
+
+AttackType = Literal[
+    "normal",
+    "piercing",
+    "thrower",
+    "direct",
+    "column",
+    "all",
+]
+
+
+def get_opposite_side(side: Side) -> Side:
+    return "enemy" if side == "player" else "player"
+
+
+def get_row(position: int) -> int:
+    return (position - 1) // 5
+
+
+def get_column(position: int) -> int:
+    return (position - 1) % 5
+
+
+def _target_order(unit: BattleUnit) -> tuple[int, int]:
+    return get_column(unit.position), get_row(unit.position)
+
+
+def _is_valid_attacker(battle: Battle, attacker: BattleUnit) -> bool:
+    if not attacker.is_alive:
+        return False
+
+    return any(
+        unit.unit_id == attacker.unit_id
+        for unit in battle.get_alive_units(attacker.side)
+    )
+
+
+def get_available_targets(
+    battle: Battle,
+    attacker: BattleUnit,
+    attack_type: AttackType = "normal",
+) -> list[BattleUnit]:
+    """
+    Возвращает цели, которые атакующий может выбрать.
+
+    normal, piercing, thrower, direct, column:
+        Можно выбрать любого живого противника.
+
+    all:
+        Возвращает всех живых противников.
+    """
+    valid_types = (
+        "normal",
+        "piercing",
+        "thrower",
+        "direct",
+        "column",
+        "all",
+    )
+
+    if attack_type not in valid_types:
+        raise ValueError(f"Неизвестный тип атаки: {attack_type}")
+
+    if not _is_valid_attacker(battle, attacker):
+        return []
+
+    enemies = battle.get_alive_units(get_opposite_side(attacker.side))
+    return sorted(enemies, key=_target_order)
+
+
+def resolve_attack_targets(
+    battle: Battle,
+    attacker: BattleUnit,
+    target: BattleUnit | None,
+    attack_type: AttackType = "normal",
+) -> list[BattleUnit]:
+    """
+    Определяет фактических получателей урона.
+
+    normal:
+        Урон получает ближайший противник на пути к выбранной цели
+        в той же колонке.
+
+    piercing, thrower, direct:
+        Урон получает выбранная цель без блокировки.
+
+    column:
+        Урон получают все противники в колонке выбранной цели.
+
+    all:
+        Урон получают все живые противники.
+    """
+    if attack_type not in (
+        "normal",
+        "piercing",
+        "thrower",
+        "direct",
+        "column",
+        "all",
+    ):
+        raise ValueError(f"Неизвестный тип атаки: {attack_type}")
+
+    if not _is_valid_attacker(battle, attacker):
+        return []
+
+    enemies = battle.get_alive_units(get_opposite_side(attacker.side))
+    enemies_by_id = {unit.unit_id: unit for unit in enemies}
+
+    if attack_type == "all":
+        return sorted(enemies, key=_target_order)
+
+    if target is None or target.unit_id not in enemies_by_id:
+        return []
+
+    selected_target = enemies_by_id[target.unit_id]
+
+    if attack_type in ("piercing", "thrower", "direct"):
+        return [selected_target]
+
+    target_column = get_column(selected_target.position)
+
+    if attack_type == "column":
+        return sorted(
+            [
+                enemy
+                for enemy in enemies
+                if get_column(enemy.position) == target_column
+            ],
+            key=_target_order,
+        )
+
+    same_column = [
+        enemy
+        for enemy in enemies
+        if get_column(enemy.position) == target_column
+    ]
+
+    if attacker.side == "player":
+        actual_target = min(
+            same_column,
+            key=lambda unit: get_row(unit.position),
+        )
+    else:
+        actual_target = max(
+            same_column,
+            key=lambda unit: get_row(unit.position),
+        )
+
+    return [actual_target]
+
+
+def select_target(
+    battle: Battle,
+    attacker: BattleUnit,
+    attack_type: AttackType = "normal",
+) -> BattleUnit | None:
+    targets = get_available_targets(battle, attacker, attack_type)
+    return targets[0] if targets else None
+
+
+========== C:\Users\stoly\BrawlFights\game\turn_manager.py ==========
+
+from typing import Literal
+
+from game.battle import Battle, BattleUnit
+
+TurnSide = Literal["player", "enemy"]
+
+
+class TurnManager:
+    def __init__(self, battle: Battle):
+        self.battle = battle
+        self.current_side: TurnSide = "player"
+        self.round_number = 1
+
+        self.acted_unit_ids: set[int] = set()
+
+    def get_pending_units(self) -> list[BattleUnit]:
+        """
+        Р’РѕР·РІСЂР°С‰Р°РµС‚ Р¶РёРІС‹С… Р±РѕР№С†РѕРІ С‚РµРєСѓС‰РµР№ СЃС‚РѕСЂРѕРЅС‹,
+        РєРѕС‚РѕСЂС‹Рµ РµС‰С‘ РЅРµ СЃРѕРІРµСЂС€РёР»Рё РґРµР№СЃС‚РІРёРµ РІ СЌС‚РѕРј СЂР°СѓРЅРґРµ.
+        """
+        if self.battle.is_finished:
+            return []
+
+        return [
+            unit
+            for unit in self.battle.get_alive_units(self.current_side)
+            if unit.unit_id not in self.acted_unit_ids
+        ]
+
+    def is_phase_complete(self) -> bool:
+        """РџСЂРѕРІРµСЂСЏРµС‚, СЃРѕРІРµСЂС€РёР»Рё Р»Рё РІСЃРµ Р¶РёРІС‹Рµ Р±РѕР№С†С‹ РґРµР№СЃС‚РІРёРµ."""
+        return len(self.get_pending_units()) == 0
+
+    def complete_action(self, unit_id: int) -> None:
+        """
+        Р—Р°СЃС‡РёС‚С‹РІР°РµС‚ РґРµР№СЃС‚РІРёРµ Р±РѕР№С†Р° Рё РїСЂРё РЅРµРѕР±С…РѕРґРёРјРѕСЃС‚Рё
+        РїРµСЂРµРєР»СЋС‡Р°РµС‚ РѕС‡РµСЂРµРґСЊ.
+        """
+        if self.battle.is_finished:
+            raise RuntimeError("Р‘РѕР№ СѓР¶Рµ Р·Р°РІРµСЂС€С‘РЅ.")
+
+        unit = self.battle.get_unit(unit_id)
+
+        if unit is None:
+            raise ValueError("Р‘РѕРµС† РЅРµ РЅР°Р№РґРµРЅ.")
+
+        if not unit.is_alive:
+            raise ValueError("РњС‘СЂС‚РІС‹Р№ Р±РѕРµС† РЅРµ РјРѕР¶РµС‚ СЃРѕРІРµСЂС€РёС‚СЊ РґРµР№СЃС‚РІРёРµ.")
+
+        if unit.side != self.current_side:
+            raise ValueError("РЎРµР№С‡Р°СЃ РѕС‡РµСЂРµРґСЊ РґСЂСѓРіРѕР№ СЃС‚РѕСЂРѕРЅС‹.")
+
+        if unit_id in self.acted_unit_ids:
+            raise ValueError("Р­С‚РѕС‚ Р±РѕРµС† СѓР¶Рµ СЃРѕРІРµСЂС€РёР» РґРµР№СЃС‚РІРёРµ.")
+
+        self.acted_unit_ids.add(unit_id)
+        self._advance_if_complete()
+
+    def try_skip_stunned_unit(self, unit_id: int) -> bool:
+        """
+        РџСЂРѕРІРµСЂСЏРµС‚ РѕРіР»СѓС€РµРЅРёРµ Р±РѕР№С†Р°.
+
+        Р•СЃР»Рё Р±РѕРµС† РѕРіР»СѓС€С‘РЅ, РѕРЅ РїСЂРѕРїСѓСЃРєР°РµС‚ РґРµР№СЃС‚РІРёРµ,
+        РЅРѕ РµРіРѕ С…РѕРґ Р·Р°СЃС‡РёС‚С‹РІР°РµС‚СЃСЏ.
+        """
+        if self.battle.is_finished:
+            return False
+
+        unit = self.battle.get_unit(unit_id)
+
+        if unit is None or not unit.is_alive:
+            return False
+
+        if unit.side != self.current_side:
+            raise ValueError("РЎРµР№С‡Р°СЃ РѕС‡РµСЂРµРґСЊ РґСЂСѓРіРѕР№ СЃС‚РѕСЂРѕРЅС‹.")
+
+        if unit_id in self.acted_unit_ids:
+            raise ValueError("Р­С‚РѕС‚ Р±РѕРµС† СѓР¶Рµ СЃРѕРІРµСЂС€РёР» РґРµР№СЃС‚РІРёРµ.")
+
+        if self.battle.consume_stun(unit_id):
+            self.complete_action(unit_id)
+            return True
+
+        return False
+
+    def _advance_if_complete(self) -> None:
+        """РџРµСЂРµРєР»СЋС‡Р°РµС‚ СЃС‚РѕСЂРѕРЅСѓ, РєРѕРіРґР° РІСЃРµ Р¶РёРІС‹Рµ Р±РѕР№С†С‹ СЃС…РѕРґРёР»Рё."""
+        if self.battle.is_finished:
+            return
+
+        if not self.is_phase_complete():
+            return
+
+        self.acted_unit_ids.clear()
+
+        if self.current_side == "player":
+            self.current_side = "enemy"
+        else:
+            self.current_side = "player"
+            self.round_number += 1
+
+    def get_current_side(self) -> TurnSide:
+        return self.current_side
+
+    def get_round_number(self) -> int:
+        return self.round_number
+
+    def has_unit_acted(self, unit_id: int) -> bool:
+        return unit_id in self.acted_unit_ids
+

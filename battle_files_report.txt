@@ -1,0 +1,864 @@
+﻿
+========== .\game\action_executor.py ==========
+
+from dataclasses import dataclass
+from typing import Callable, Literal
+
+from game.ai import AIAction
+from game.battle import Battle
+from game.targeting import (
+    AttackType,
+    get_available_targets,
+    resolve_attack_targets,
+)
+from game.turn_manager import TurnManager
+
+
+ActionKind = Literal["attack", "defend", "ability"]
+
+
+@dataclass
+class UnitMovement:
+    unit_id: int
+    from_position: int
+    to_position: int
+
+
+@dataclass
+class ActionResult:
+    unit_id: int
+    kind: ActionKind
+    target_id: int | None = None
+    damage: int = 0
+    shield_applied: bool = False
+    skipped: bool = False
+    battle_finished: bool = False
+    winner: str | None = None
+    affected_target_ids: tuple[int, ...] = ()
+    movements: tuple[UnitMovement, ...] = ()
+
+
+@dataclass
+class ActionCommand:
+    unit_id: int
+    kind: ActionKind
+    target_id: int | None = None
+    attack_type: AttackType = "normal"
+    shield_percent: int | None = None
+    shield_duration: int | None = None
+    ability_id: str | None = None
+
+
+AbilityHandler = Callable[
+    [Battle, int, int | None],
+    ActionResult,
+]
+
+
+class ActionExecutor:
+    def __init__(
+        self,
+        battle: Battle,
+        turn_manager: TurnManager,
+    ):
+        self.battle = battle
+        self.turn_manager = turn_manager
+        self.ability_handlers: dict[str, AbilityHandler] = {}
+
+    def register_ability(
+        self,
+        ability_id: str,
+        handler: AbilityHandler,
+    ) -> None:
+        if not ability_id:
+            raise ValueError("РќРµРѕР±С…РѕРґРёРјРѕ СѓРєР°Р·Р°С‚СЊ ID СЃРїРѕСЃРѕР±РЅРѕСЃС‚Рё.")
+
+        if ability_id in self.ability_handlers:
+            raise ValueError("РўР°РєР°СЏ СЃРїРѕСЃРѕР±РЅРѕСЃС‚СЊ СѓР¶Рµ Р·Р°СЂРµРіРёСЃС‚СЂРёСЂРѕРІР°РЅР°.")
+
+        self.ability_handlers[ability_id] = handler
+
+    def execute_ai_action(self, action: AIAction) -> ActionResult:
+        command = ActionCommand(
+            unit_id=action.unit_id,
+            kind=action.kind,
+            target_id=action.target_id,
+            attack_type=action.attack_type or "normal",
+            ability_id=action.ability_id,
+        )
+
+        return self.execute(command)
+
+    def execute(self, action: ActionCommand) -> ActionResult:
+        if self.battle.is_finished:
+            raise RuntimeError("Р‘РѕР№ СѓР¶Рµ Р·Р°РІРµСЂС€С‘РЅ.")
+
+        unit = self.battle.get_unit(action.unit_id)
+
+        if unit is None or not unit.is_alive:
+            raise ValueError("Р‘РѕРµС† РЅРµ РЅР°Р№РґРµРЅ РёР»Рё СѓР¶Рµ РїРѕР±РµР¶РґС‘РЅ.")
+
+        if unit.side != self.turn_manager.get_current_side():
+            raise ValueError("РЎРµР№С‡Р°СЃ РѕС‡РµСЂРµРґСЊ РґСЂСѓРіРѕР№ СЃС‚РѕСЂРѕРЅС‹.")
+
+        if self.turn_manager.has_unit_acted(unit.unit_id):
+            raise ValueError("Р­С‚РѕС‚ Р±РѕРµС† СѓР¶Рµ СЃРѕРІРµСЂС€РёР» РґРµР№СЃС‚РІРёРµ.")
+
+        if self.turn_manager.try_skip_stunned_unit(unit.unit_id):
+            return self._result(
+                unit_id=unit.unit_id,
+                kind=action.kind,
+                skipped=True,
+            )
+
+        if action.kind == "attack":
+            result = self._execute_attack(action)
+
+        elif action.kind == "defend":
+            result = self._execute_defend(action)
+
+        elif action.kind == "ability":
+            result = self._execute_ability(action)
+
+        else:
+            raise ValueError(f"РќРµРёР·РІРµСЃС‚РЅРѕРµ РґРµР№СЃС‚РІРёРµ: {action.kind}")
+
+        if not self.battle.is_finished:
+            self.turn_manager.complete_action(unit.unit_id)
+
+        result.battle_finished = self.battle.is_finished
+        result.winner = self.battle.winner
+
+        return result
+
+    def _execute_attack(
+        self,
+        action: ActionCommand,
+    ) -> ActionResult:
+        attacker = self.battle.get_unit(action.unit_id)
+
+        available_targets = get_available_targets(
+            self.battle,
+            attacker,
+            attack_type=action.attack_type,
+        )
+
+        if action.attack_type == "all":
+            selected_target = None
+        else:
+            selected_target = next(
+                (
+                    unit for unit in available_targets
+                    if unit.unit_id == action.target_id
+                ),
+                None,
+            )
+
+            if selected_target is None:
+                raise ValueError(
+                    "????????? ???? ?????????? ??? ?????."
+                )
+
+        targets = resolve_attack_targets(
+            self.battle,
+            attacker,
+            selected_target,
+            attack_type=action.attack_type,
+        )
+
+        if not targets:
+            raise ValueError("??? ????? ??? ???? ?????.")
+
+        total_damage = 0
+        affected_target_ids = []
+
+        for target in targets:
+            damage = self.battle.apply_damage(
+                target.unit_id,
+                attacker.attack,
+            )
+            total_damage += damage
+            affected_target_ids.append(target.unit_id)
+
+        self.battle.charge_super(attacker.unit_id)
+
+        return self._result(
+            unit_id=attacker.unit_id,
+            kind="attack",
+            target_id=selected_target.unit_id if selected_target else None,
+            damage=total_damage,
+            affected_target_ids=tuple(affected_target_ids),
+        )
+
+    def _execute_defend(
+        self,
+        action: ActionCommand,
+    ) -> ActionResult:
+        if action.shield_percent is None:
+            raise ValueError("РќРµ СѓРєР°Р·Р°РЅ РїСЂРѕС†РµРЅС‚ С‰РёС‚Р°.")
+
+        if action.shield_duration is None:
+            raise ValueError("РќРµ СѓРєР°Р·Р°РЅР° РґР»РёС‚РµР»СЊРЅРѕСЃС‚СЊ С‰РёС‚Р°.")
+
+        applied = self.battle.apply_percent_shield(
+            target_id=action.unit_id,
+            source_id=action.unit_id,
+            duration=action.shield_duration,
+            reduction_percent=action.shield_percent,
+        )
+
+        if not applied:
+            raise ValueError("РќРµ СѓРґР°Р»РѕСЃСЊ РЅР°Р»РѕР¶РёС‚СЊ С‰РёС‚.")
+
+        return self._result(
+            unit_id=action.unit_id,
+            kind="defend",
+            shield_applied=True,
+        )
+
+    def _execute_ability(
+        self,
+        action: ActionCommand,
+    ) -> ActionResult:
+        if not action.ability_id:
+            raise ValueError("РќРµ СѓРєР°Р·Р°РЅ ID СЃРїРѕСЃРѕР±РЅРѕСЃС‚Рё.")
+
+        handler = self.ability_handlers.get(action.ability_id)
+
+        if handler is None:
+            raise ValueError(
+                f"РћР±СЂР°Р±РѕС‚С‡РёРє СЃРїРѕСЃРѕР±РЅРѕСЃС‚Рё РЅРµ Р·Р°СЂРµРіРёСЃС‚СЂРёСЂРѕРІР°РЅ: "
+                f"{action.ability_id}"
+            )
+
+        result = handler(
+            self.battle,
+            action.unit_id,
+            action.target_id,
+        )
+
+        if result.unit_id != action.unit_id:
+            raise ValueError("РћР±СЂР°Р±РѕС‚С‡РёРє РІРµСЂРЅСѓР» РЅРµРІРµСЂРЅС‹Р№ ID Р±РѕР№С†Р°.")
+
+        return result
+
+    def _result(
+        self,
+        unit_id: int,
+        kind: ActionKind,
+        target_id: int | None = None,
+        damage: int = 0,
+        shield_applied: bool = False,
+        skipped: bool = False,
+        affected_target_ids: tuple[int, ...] = (),
+    ) -> ActionResult:
+        return ActionResult(
+            unit_id=unit_id,
+            kind=kind,
+            target_id=target_id,
+            damage=damage,
+            shield_applied=shield_applied,
+            skipped=skipped,
+            battle_finished=self.battle.is_finished,
+            winner=self.battle.winner,
+            affected_target_ids=affected_target_ids,
+        )
+
+
+
+========== .\game\abilities.py ==========
+from __future__ import annotations
+
+import random
+from game.action_executor import ActionResult, UnitMovement
+from game.battle import Battle
+from game.targeting import get_column, get_row
+
+
+def _movement(battle: Battle, unit_id: int, position: int):
+    unit = battle.get_unit(unit_id)
+    if unit is None or not unit.is_alive:
+        return None
+
+    old_position = unit.position
+    if old_position == position or not battle.move_unit(unit_id, position):
+        return None
+
+    return UnitMovement(
+        unit_id=unit_id,
+        from_position=old_position,
+        to_position=position,
+    )
+
+
+def _result(unit_id, target_id, damage, movements=()):
+    return ActionResult(
+        unit_id=unit_id,
+        kind="ability",
+        target_id=target_id,
+        damage=damage,
+        affected_target_ids=(target_id,) if target_id is not None else (),
+        movements=tuple(movements),
+    )
+
+
+def _free_positions(battle: Battle):
+    return [
+        position for position in range(1, 26)
+        if battle.get_unit_at(position) is None
+    ]
+
+
+def create_el_primo_super(damage: int):
+    if damage < 0:
+        raise ValueError("Урон не может быть отрицательным.")
+
+    def handler(battle: Battle, unit_id: int, target_id: int | None):
+        primo = battle.get_unit(unit_id)
+        enemies = battle.get_alive_units(
+            "enemy" if primo.side == "player" else "player"
+        )
+        if not enemies:
+            raise ValueError("Нет живых противников.")
+
+        target = random.choice(enemies)
+        row, column = get_row(target.position), get_column(target.position)
+
+        adjacent = [
+            (row + dr, column + dc)
+            for dr in (-1, 0, 1)
+            for dc in (-1, 0, 1)
+            if (dr, dc) != (0, 0)
+        ]
+        positions = [
+            r * 5 + c + 1
+            for r, c in adjacent
+            if 0 <= r < 5 and 0 <= c < 5
+            and battle.get_unit_at(r * 5 + c + 1) is None
+        ]
+
+        movements = []
+        if positions:
+            destination = random.choice(positions)
+            move = _movement(battle, unit_id, destination)
+            if move:
+                movements.append(move)
+
+        actual_damage = battle.apply_damage(target.unit_id, damage)
+        result = _result(unit_id, target.unit_id, actual_damage, movements)
+        result.battle_finished = battle.is_finished
+        result.winner = battle.winner
+        return result
+
+    return handler
+
+
+def create_piper_super(damage: int):
+    if damage < 0:
+        raise ValueError("Урон не может быть отрицательным.")
+
+    def handler(battle: Battle, unit_id: int, target_id: int | None):
+        piper = battle.get_unit(unit_id)
+        enemies = battle.get_alive_units(
+            "enemy" if piper.side == "player" else "player"
+        )
+        if not enemies:
+            raise ValueError("Нет живых противников.")
+
+        # Цель выбирается до перемещения.
+        target = min(
+            enemies,
+            key=lambda enemy: (
+                abs(get_row(enemy.position) - get_row(piper.position))
+                + abs(get_column(enemy.position) - get_column(piper.position)),
+                enemy.position,
+            ),
+        )
+
+        actual_damage = battle.apply_damage(target.unit_id, damage)
+
+        # После выстрела ищем лучшую свободную клетку:
+        # приоритет верхнему ряду, затем удалённости врагов в колонке.
+        candidates = _free_positions(battle)
+        if candidates:
+            def position_score(position):
+                row = get_row(position)
+                column = get_column(position)
+                same_column = [
+                    abs(get_row(enemy.position) - row)
+                    for enemy in enemies
+                    if enemy.is_alive and get_column(enemy.position) == column
+                ]
+                nearest_distance = min(same_column) if same_column else 99
+                return (row == 0, nearest_distance, -row, -column)
+
+            destination = max(candidates, key=position_score)
+            move = _movement(battle, unit_id, destination)
+            movements = (move,) if move else ()
+        else:
+            movements = ()
+
+        result = _result(unit_id, target.unit_id, actual_damage, movements)
+        result.battle_finished = battle.is_finished
+        result.winner = battle.winner
+        return result
+
+    return handler
+
+
+def register_core_abilities(executor, damage_values: dict[str, int]):
+    executor.register_ability(
+        "el_primo_super",
+        create_el_primo_super(damage_values["el_primo_super"]),
+    )
+    executor.register_ability(
+        "piper_super",
+        create_piper_super(damage_values["piper_super"]),
+    )
+
+
+========== .\tests\test_abilities.py ==========
+import unittest
+
+from game.battle import Battle, BattleUnit
+from game.abilities import create_el_primo_super, create_piper_super
+from game.targeting import get_column, get_row
+
+
+class AbilityTests(unittest.TestCase):
+    def make_battle(self):
+        battle = Battle()
+        primo = BattleUnit(
+            unit_id=1,
+            fighter_name="El Primo",
+            side="player",
+            position=1,
+            max_health=500,
+            attack=100,
+            defense=0,
+        )
+        enemy = BattleUnit(
+            unit_id=2,
+            fighter_name="Enemy",
+            side="enemy",
+            position=16,
+            max_health=500,
+            attack=50,
+            defense=0,
+        )
+        battle.add_unit(primo)
+        battle.add_unit(enemy)
+        return battle
+
+    def test_el_primo_super_damages_target_and_moves_adjacent(self):
+        battle = self.make_battle()
+        handler = create_el_primo_super(55)
+
+        result = handler(battle, 1, None)
+
+        enemy = battle.get_unit(2)
+        primo = battle.get_unit(1)
+
+        self.assertEqual(result.target_id, 2)
+        self.assertEqual(result.damage, 55)
+        self.assertEqual(enemy.current_health, 445)
+        self.assertEqual(len(result.movements), 1)
+
+        distance = max(
+            abs(get_row(primo.position) - get_row(enemy.position)),
+            abs(get_column(primo.position) - get_column(enemy.position)),
+        )
+        self.assertEqual(distance, 1)
+
+    def test_piper_super_attacks_nearest_enemy_before_moving(self):
+        battle = Battle()
+        piper = BattleUnit(
+            unit_id=1,
+            fighter_name="Piper",
+            side="player",
+            position=1,
+            max_health=500,
+            attack=100,
+            defense=0,
+        )
+        nearest = BattleUnit(
+            unit_id=2,
+            fighter_name="Nearest",
+            side="enemy",
+            position=16,
+            max_health=500,
+            attack=50,
+            defense=0,
+        )
+        farther = BattleUnit(
+            unit_id=3,
+            fighter_name="Farther",
+            side="enemy",
+            position=17,
+            max_health=500,
+            attack=50,
+            defense=0,
+        )
+        battle.add_unit(piper)
+        battle.add_unit(nearest)
+        battle.add_unit(farther)
+
+        result = create_piper_super(55)(battle, 1, None)
+
+        self.assertEqual(result.target_id, 2)
+        self.assertEqual(result.damage, 55)
+        self.assertEqual(nearest.current_health, 445)
+        self.assertEqual(farther.current_health, 500)
+        self.assertEqual(len(result.movements), 1)
+        self.assertNotEqual(piper.position, 1)
+
+    def test_abilities_reject_negative_damage(self):
+        with self.assertRaises(ValueError):
+            create_el_primo_super(-1)
+
+        with self.assertRaises(ValueError):
+            create_piper_super(-1)
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+========== .\tests\test_action_executor.py ==========
+
+import unittest
+
+from game.ai import AIAction
+from game.action_executor import (
+    ActionCommand,
+    ActionExecutor,
+    ActionResult,
+)
+from game.battle import Battle, BattleUnit
+from game.turn_manager import TurnManager
+
+
+class ActionExecutorTests(unittest.TestCase):
+
+    def setUp(self):
+        self.battle = Battle()
+
+        self.player = BattleUnit(
+            unit_id=1,
+            fighter_name="РЁРµР»Р»Рё",
+            side="player",
+            position=1,
+            max_health=500,
+            attack=100,
+            defense=20,
+        )
+
+        self.enemy = BattleUnit(
+            unit_id=2,
+            fighter_name="Р’СЂР°Рі",
+            side="enemy",
+            position=16,
+            max_health=500,
+            attack=80,
+            defense=10,
+        )
+
+        self.battle.add_unit(self.player)
+        self.battle.add_unit(self.enemy)
+
+        self.turns = TurnManager(self.battle)
+        self.executor = ActionExecutor(self.battle, self.turns)
+
+    def test_normal_attack(self):
+        result = self.executor.execute(
+            ActionCommand(
+                unit_id=1,
+                kind="attack",
+                target_id=2,
+            )
+        )
+
+        self.assertEqual(result.damage, 100)
+        self.assertEqual(self.enemy.current_health, 400)
+
+    def test_attack_charges_super(self):
+        self.executor.execute(
+            ActionCommand(
+                unit_id=1,
+                kind="attack",
+                target_id=2,
+            )
+        )
+
+        self.assertEqual(self.player.super_charge, 9)
+
+    def test_attack_uses_percent_shield(self):
+        self.battle.apply_percent_shield(
+            target_id=2,
+            source_id=1,
+            duration=3,
+            reduction_percent=30,
+        )
+
+        result = self.executor.execute(
+            ActionCommand(
+                unit_id=1,
+                kind="attack",
+                target_id=2,
+            )
+        )
+
+        self.assertEqual(result.damage, 70)
+        self.assertEqual(self.enemy.current_health, 430)
+
+    def test_invalid_target_does_not_consume_action(self):
+        with self.assertRaises(ValueError):
+            self.executor.execute(
+                ActionCommand(
+                    unit_id=1,
+                    kind="attack",
+                    target_id=999,
+                )
+            )
+
+        self.assertFalse(self.turns.has_unit_acted(1))
+        self.assertEqual(self.turns.get_current_side(), "player")
+
+    def test_unit_cannot_act_twice(self):
+        self.executor.execute(
+            ActionCommand(
+                unit_id=1,
+                kind="attack",
+                target_id=2,
+            )
+        )
+
+        with self.assertRaises(ValueError):
+            self.executor.execute(
+                ActionCommand(
+                    unit_id=1,
+                    kind="attack",
+                    target_id=2,
+                )
+            )
+
+    def test_defend_applies_shield(self):
+        result = self.executor.execute(
+            ActionCommand(
+                unit_id=1,
+                kind="defend",
+                shield_percent=30,
+                shield_duration=3,
+            )
+        )
+
+        self.assertTrue(result.shield_applied)
+        self.assertIn("shield:1", self.player.effects)
+        self.assertEqual(self.turns.get_current_side(), "enemy")
+
+    def test_defend_reduces_incoming_damage(self):
+        self.executor.execute(
+            ActionCommand(
+                unit_id=1,
+                kind="defend",
+                shield_percent=25,
+                shield_duration=3,
+            )
+        )
+
+        damage = self.battle.apply_damage(1, 100)
+
+        self.assertEqual(damage, 75)
+        self.assertEqual(self.player.current_health, 425)
+
+    def test_registered_ability(self):
+        def heal_ability(battle, unit_id, target_id):
+            healed = battle.heal(target_id, 50)
+
+            return ActionResult(
+                unit_id=unit_id,
+                kind="ability",
+                target_id=target_id,
+                damage=-healed,
+            )
+
+        self.player.current_health = 400
+
+        self.executor.register_ability(
+            "test_heal",
+            heal_ability,
+        )
+
+        result = self.executor.execute(
+            ActionCommand(
+                unit_id=1,
+                kind="ability",
+                target_id=1,
+                ability_id="test_heal",
+            )
+        )
+
+        self.assertEqual(self.player.current_health, 450)
+        self.assertEqual(result.damage, -50)
+        self.assertEqual(self.turns.get_current_side(), "enemy")
+
+    def test_unregistered_ability_does_not_consume_action(self):
+        with self.assertRaises(ValueError):
+            self.executor.execute(
+                ActionCommand(
+                    unit_id=1,
+                    kind="ability",
+                    ability_id="unknown",
+                )
+            )
+
+        self.assertFalse(self.turns.has_unit_acted(1))
+
+    def test_stunned_unit_skips_action(self):
+        self.battle.apply_stun(1, 1)
+
+        result = self.executor.execute(
+            ActionCommand(
+                unit_id=1,
+                kind="attack",
+                target_id=2,
+            )
+        )
+
+        self.assertTrue(result.skipped)
+        self.assertEqual(self.enemy.current_health, 500)
+        self.assertEqual(self.turns.get_current_side(), "enemy")
+
+    def test_battle_finishes_after_last_enemy_is_defeated(self):
+        self.enemy.current_health = 100
+
+        result = self.executor.execute(
+            ActionCommand(
+                unit_id=1,
+                kind="attack",
+                target_id=2,
+            )
+        )
+
+        self.assertTrue(self.battle.is_finished)
+        self.assertEqual(self.battle.winner, "player")
+        self.assertTrue(result.battle_finished)
+        self.assertEqual(result.winner, "player")
+
+    def test_ai_action_execution(self):
+        self.executor.execute(
+            ActionCommand(
+                unit_id=1,
+                kind="attack",
+                target_id=2,
+            )
+        )
+
+        result = self.executor.execute_ai_action(
+            AIAction(
+                unit_id=2,
+                kind="attack",
+                target_id=1,
+                attack_type="normal",
+            )
+        )
+
+        self.assertEqual(result.damage, 80)
+        self.assertEqual(self.player.current_health, 420)
+
+    def test_enemy_cannot_act_during_player_phase(self):
+        with self.assertRaises(ValueError):
+            self.executor.execute_ai_action(
+                AIAction(
+                    unit_id=2,
+                    kind="attack",
+                    target_id=1,
+                    attack_type="normal",
+                )
+            )
+
+
+
+
+    def test_normal_attack_hits_frontline_instead_of_selected_target(self):
+        self.enemy.position = 21
+
+        frontline = BattleUnit(
+            unit_id=3, fighter_name="Frontline", side="enemy",
+            position=16, max_health=500, attack=50, defense=10,
+        )
+        self.battle.add_unit(frontline)
+
+        result = self.executor.execute(ActionCommand(
+            unit_id=1, kind="attack", target_id=2,
+        ))
+
+        self.assertEqual(frontline.current_health, 400)
+        self.assertEqual(self.enemy.current_health, 500)
+        self.assertEqual(result.affected_target_ids, (3,))
+        self.assertEqual(result.damage, 100)
+
+    def test_piercing_attack_hits_selected_target_behind_frontline(self):
+        self.enemy.position = 21
+
+        frontline = BattleUnit(
+            unit_id=3, fighter_name="Frontline", side="enemy",
+            position=16, max_health=500, attack=50, defense=10,
+        )
+        self.battle.add_unit(frontline)
+
+        result = self.executor.execute(ActionCommand(
+            unit_id=1, kind="attack", target_id=2,
+            attack_type="piercing",
+        ))
+
+        self.assertEqual(frontline.current_health, 500)
+        self.assertEqual(self.enemy.current_health, 400)
+        self.assertEqual(result.affected_target_ids, (2,))
+        self.assertEqual(result.damage, 100)
+
+    def test_column_attack_hits_all_enemies_in_selected_column(self):
+        self.enemy.position = 21
+
+        frontline = BattleUnit(
+            unit_id=3, fighter_name="Frontline", side="enemy",
+            position=16, max_health=500, attack=50, defense=10,
+        )
+        other_column = BattleUnit(
+            unit_id=4, fighter_name="Other", side="enemy",
+            position=17, max_health=500, attack=50, defense=10,
+        )
+        self.battle.add_unit(frontline)
+        self.battle.add_unit(other_column)
+
+        result = self.executor.execute(ActionCommand(
+            unit_id=1, kind="attack", target_id=2,
+            attack_type="column",
+        ))
+
+        self.assertEqual(frontline.current_health, 400)
+        self.assertEqual(self.enemy.current_health, 400)
+        self.assertEqual(other_column.current_health, 500)
+        self.assertEqual(result.affected_target_ids, (3, 2))
+        self.assertEqual(result.damage, 200)
+
+    def test_all_attack_hits_every_enemy_on_the_field(self):
+        second_enemy = BattleUnit(
+            unit_id=3, fighter_name="Second", side="enemy",
+            position=17, max_health=500, attack=50, defense=10,
+        )
+        self.battle.add_unit(second_enemy)
+
+        result = self.executor.execute(ActionCommand(
+            unit_id=1, kind="attack", attack_type="all",
+        ))
+
+        self.assertEqual(self.enemy.current_health, 400)
+        self.assertEqual(second_enemy.current_health, 400)
+        self.assertEqual(result.affected_target_ids, (2, 3))
+        self.assertEqual(result.damage, 200)
+
+
+if __name__ == "__main__":
+    unittest.main()
+

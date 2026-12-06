@@ -1,0 +1,748 @@
+﻿
+========== .\game\battle.py ==========
+
+from dataclasses import dataclass, field
+from typing import Literal
+
+
+Side = Literal["player", "enemy"]
+
+
+@dataclass
+class Effect:
+    name: str
+    duration: int
+    power: int = 0
+    source_id: int | None = None
+
+
+@dataclass
+class BattleUnit:
+    unit_id: int
+    fighter_name: str
+    side: Side
+    position: int
+    max_health: int
+    attack: int
+    defense: int
+    current_health: int | None = None
+    super_charge: int = 0
+    effects: dict[str, Effect] = field(default_factory=dict)
+    is_alive: bool = True
+
+    def __post_init__(self):
+        if self.current_health is None:
+            self.current_health = self.max_health
+
+        if self.max_health <= 0:
+            raise ValueError("РњР°РєСЃРёРјР°Р»СЊРЅРѕРµ Р·РґРѕСЂРѕРІСЊРµ РґРѕР»Р¶РЅРѕ Р±С‹С‚СЊ Р±РѕР»СЊС€Рµ РЅСѓР»СЏ.")
+
+        if not 0 <= self.current_health <= self.max_health:
+            raise ValueError("РќРµРєРѕСЂСЂРµРєС‚РЅРѕРµ С‚РµРєСѓС‰РµРµ Р·РґРѕСЂРѕРІСЊРµ.")
+
+        if not 0 <= self.super_charge <= 100:
+            raise ValueError("Р—Р°СЂСЏРґ СЃСѓРїРµСЂР° РґРѕР»Р¶РµРЅ Р±С‹С‚СЊ РѕС‚ 0 РґРѕ 100.")
+
+        if not 1 <= self.position <= 25:
+            raise ValueError("РџРѕР·РёС†РёСЏ РґРѕР»Р¶РЅР° Р±С‹С‚СЊ РѕС‚ 1 РґРѕ 25.")
+
+        if self.side not in ("player", "enemy"):
+            raise ValueError("РќРµРёР·РІРµСЃС‚РЅР°СЏ СЃС‚РѕСЂРѕРЅР° Р±РѕСЏ.")
+
+        self.is_alive = self.current_health > 0
+
+
+class Battle:
+    PLAYER_POSITIONS = set(range(1, 11))
+    ENEMY_POSITIONS = set(range(16, 26))
+
+    def __init__(self, tutorial: bool = False):
+        self.units: dict[int, BattleUnit] = {}
+        self.tutorial = tutorial
+        self.super_charge_per_attack = 30 if tutorial else 9
+        self.is_finished = False
+        self.winner: Side | None = None
+
+    def add_unit(self, unit: BattleUnit) -> None:
+        if self.is_finished:
+            raise RuntimeError("Р‘РѕР№ СѓР¶Рµ Р·Р°РІРµСЂС€С‘РЅ.")
+
+        if unit.unit_id in self.units:
+            raise ValueError("Р‘РѕРµС† СЃ С‚Р°РєРёРј ID СѓР¶Рµ РґРѕР±Р°РІР»РµРЅ.")
+
+        if any(
+            existing.position == unit.position
+            for existing in self.units.values()
+        ):
+            raise ValueError("Р­С‚Р° РєР»РµС‚РєР° СѓР¶Рµ Р·Р°РЅСЏС‚Р°.")
+
+        if unit.side == "player":
+            allowed = self.PLAYER_POSITIONS
+        else:
+            allowed = self.ENEMY_POSITIONS
+
+        if unit.position not in allowed:
+            raise ValueError(
+                f"РџРѕР·РёС†РёСЏ {unit.position} РЅРµРґРѕСЃС‚СѓРїРЅР° РґР»СЏ СЃС‚РѕСЂРѕРЅС‹ {unit.side}."
+            )
+
+        self.units[unit.unit_id] = unit
+
+    def move_unit(self, unit_id: int, new_position: int) -> bool:
+        if self.is_finished:
+            raise RuntimeError("?????? ?????????? ?????? ????? ?????????? ???.")
+
+        if not 1 <= new_position <= 25:
+            raise ValueError("??????? ?????? ???? ?? 1 ?? 25.")
+
+        unit = self.get_unit(unit_id)
+
+        if unit is None or not unit.is_alive:
+            return False
+
+        if unit.position == new_position:
+            return True
+
+        occupant = self.get_unit_at(new_position)
+
+        if occupant is not None:
+            return False
+
+        unit.position = new_position
+        return True
+
+    def get_unit(self, unit_id: int) -> BattleUnit | None:
+        return self.units.get(unit_id)
+
+    def get_alive_units(
+        self,
+        side: Side | None = None,
+    ) -> list[BattleUnit]:
+        result = [
+            unit for unit in self.units.values()
+            if unit.is_alive
+        ]
+
+        if side is not None:
+            result = [
+                unit for unit in result
+                if unit.side == side
+            ]
+
+        return sorted(result, key=lambda unit: unit.position)
+
+    def get_unit_at(self, position: int) -> BattleUnit | None:
+        for unit in self.units.values():
+            if unit.position == position and unit.is_alive:
+                return unit
+
+        return None
+
+    def apply_damage(
+        self,
+    target_id: int,
+        damage: int,
+    ) -> int:
+        if damage < 0:
+            raise ValueError("РЈСЂРѕРЅ РЅРµ РјРѕР¶РµС‚ Р±С‹С‚СЊ РѕС‚СЂРёС†Р°С‚РµР»СЊРЅС‹Рј.")
+
+        target = self.get_unit(target_id)
+
+        if target is None or not target.is_alive:
+            return 0
+
+        actual_damage = damage
+
+        shields = [
+            effect
+            for effect in target.effects.values()
+            if effect.name == "percent_shield"
+        ]
+
+        for shield in shields:
+            actual_damage = (
+                actual_damage * (100 - shield.power)
+            ) // 100
+
+        actual_damage = min(actual_damage, target.current_health)
+        target.current_health -= actual_damage
+
+        if target.current_health <= 0:
+            target.current_health = 0
+            target.is_alive = False
+            target.effects.clear()
+
+        self.check_victory()
+        return actual_damage
+
+    def heal(self, target_id: int, amount: int) -> int:
+        if amount < 0:
+            raise ValueError("Р›РµС‡РµРЅРёРµ РЅРµ РјРѕР¶РµС‚ Р±С‹С‚СЊ РѕС‚СЂРёС†Р°С‚РµР»СЊРЅС‹Рј.")
+
+        target = self.get_unit(target_id)
+
+        if target is None or not target.is_alive:
+            return 0
+
+        old_health = target.current_health
+        target.current_health = min(
+            target.max_health,
+            target.current_health + amount,
+        )
+
+        return target.current_health - old_health
+
+    def charge_super(
+        self,
+        unit_id: int,
+        amount: int | None = None,
+    ) -> int:
+        unit = self.get_unit(unit_id)
+
+        if unit is None or not unit.is_alive:
+            return 0
+
+        if "stun" in unit.effects:
+            return 0
+
+        charge = (
+            self.super_charge_per_attack
+            if amount is None
+            else amount
+        )
+
+        if charge < 0:
+            raise ValueError("Р—Р°СЂСЏРґ РЅРµ РјРѕР¶РµС‚ Р±С‹С‚СЊ РѕС‚СЂРёС†Р°С‚РµР»СЊРЅС‹Рј.")
+
+        old_charge = unit.super_charge
+        unit.super_charge = min(100, old_charge + charge)
+
+        return unit.super_charge - old_charge
+
+    def apply_stun(self, target_id: int, duration: int = 1) -> bool:
+        return self._apply_effect(
+            target_id,
+            Effect(name="stun", duration=duration),
+        )
+
+    def apply_poison(
+        self,
+        target_id: int,
+        duration: int,
+        damage: int,
+    ) -> bool:
+        if damage < 0:
+            raise ValueError("РЈСЂРѕРЅ СЏРґР° РЅРµ РјРѕР¶РµС‚ Р±С‹С‚СЊ РѕС‚СЂРёС†Р°С‚РµР»СЊРЅС‹Рј.")
+
+        return self._apply_effect(
+            target_id,
+            Effect(
+                name="poison",
+                duration=duration,
+                power=damage,
+            ),
+        )
+
+    def _apply_effect(
+        self,
+        target_id: int,
+        effect: Effect,
+    ) -> bool:
+        if effect.duration <= 0:
+            raise ValueError("Р”Р»РёС‚РµР»СЊРЅРѕСЃС‚СЊ СЌС„С„РµРєС‚Р° РґРѕР»Р¶РЅР° Р±С‹С‚СЊ Р±РѕР»СЊС€Рµ РЅСѓР»СЏ.")
+
+        target = self.get_unit(target_id)
+
+        if target is None or not target.is_alive:
+            return False
+
+        # РџРѕРІС‚РѕСЂРЅРѕРµ РЅР°Р»РѕР¶РµРЅРёРµ Р·Р°РјРµРЅСЏРµС‚ СЌС„С„РµРєС‚,
+        # Р° РЅРµ СЃРєР»Р°РґС‹РІР°РµС‚ РµРіРѕ РґР»РёС‚РµР»СЊРЅРѕСЃС‚СЊ РёР»Рё СЃРёР»Сѓ.
+        target.effects[effect.name] = effect
+        return True
+
+    def consume_stun(self, unit_id: int) -> bool:
+        """
+        РџСЂРѕРІРµСЂСЏРµС‚, РѕРіР»СѓС€С‘РЅ Р»Рё Р±РѕРµС† РІ РЅР°С‡Р°Р»Рµ РµРіРѕ С…РѕРґР°.
+        Р’РѕР·РІСЂР°С‰Р°РµС‚ True, РµСЃР»Рё Р±РѕРµС† РїСЂРѕРїСѓСЃРєР°РµС‚ С…РѕРґ.
+        """
+        unit = self.get_unit(unit_id)
+
+        if unit is None or not unit.is_alive:
+            return False
+
+        stun = unit.effects.get("stun")
+
+        if stun is None:
+            return False
+
+        stun.duration -= 1
+
+        if stun.duration <= 0:
+            del unit.effects["stun"]
+
+        return True
+
+    def tick_effects(self, unit_id: int) -> list[int]:
+        """
+        РћР±СЂР°Р±Р°С‚С‹РІР°РµС‚ РѕС‚СЂР°РІР»РµРЅРёРµ Рё СѓРјРµРЅСЊС€Р°РµС‚ РґР»РёС‚РµР»СЊРЅРѕСЃС‚СЊ
+        СЌС„С„РµРєС‚РѕРІ РїРѕСЃР»Рµ РѕР±СЂР°Р±РѕС‚РєРё С…РѕРґР° Р±РѕР№С†Р°.
+
+        Р’РѕР·РІСЂР°С‰Р°РµС‚ СЃРїРёСЃРѕРє С„Р°РєС‚РёС‡РµСЃРєРё РЅР°РЅРµСЃС‘РЅРЅРѕРіРѕ СѓСЂРѕРЅР°.
+        """
+        unit = self.get_unit(unit_id)
+
+        if unit is None or not unit.is_alive:
+            return []
+
+        poison = unit.effects.get("poison")
+        damage_results = []
+
+        if poison is not None:
+            damage = self.apply_damage(unit_id, poison.power)
+            damage_results.append(damage)
+
+            if not unit.is_alive:
+                return damage_results
+
+        for effect_name in list(unit.effects):
+            effect = unit.effects[effect_name]
+
+            # РћРіР»СѓС€РµРЅРёРµ СѓРјРµРЅСЊС€Р°РµС‚СЃСЏ С‚РѕР»СЊРєРѕ РїСЂРё РїСЂРѕРїСѓСЃРєРµ С…РѕРґР°.
+            if effect_name == "stun":
+                continue
+
+            effect.duration -= 1
+
+            if effect.duration <= 0:
+                del unit.effects[effect_name]
+
+        return damage_results
+
+    def check_victory(self) -> Side | None:
+        if self.is_finished:
+            return self.winner
+
+        players_alive = self.get_alive_units("player")
+        enemies_alive = self.get_alive_units("enemy")
+
+        if not players_alive:
+            self.is_finished = True
+            self.winner = "enemy"
+
+        elif not enemies_alive:
+            self.is_finished = True
+            self.winner = "player"
+
+        return self.winner
+
+    def get_board(self) -> list[list[BattleUnit | None]]:
+        board = [
+            [None for _ in range(5)]
+            for _ in range(5)
+        ]
+
+        for unit in self.units.values():
+            if unit.is_alive:
+                row = (unit.position - 1) // 5
+                column = (unit.position - 1) % 5
+                board[row][column] = unit
+
+        return board
+    def apply_percent_shield(
+        self,
+        target_id: int,
+        source_id: int,
+        duration: int,
+        reduction_percent: int,
+    ) -> bool:
+        if duration <= 0:
+            raise ValueError("Р”Р»РёС‚РµР»СЊРЅРѕСЃС‚СЊ С‰РёС‚Р° РґРѕР»Р¶РЅР° Р±С‹С‚СЊ Р±РѕР»СЊС€Рµ РЅСѓР»СЏ.")
+
+        if not 0 < reduction_percent <= 100:
+            raise ValueError("РџСЂРѕС†РµРЅС‚ С‰РёС‚Р° РґРѕР»Р¶РµРЅ Р±С‹С‚СЊ РѕС‚ 1 РґРѕ 100.")
+
+        target = self.get_unit(target_id)
+
+        if target is None or not target.is_alive:
+            return False
+
+        effect_key = f"shield:{source_id}"
+        existing = target.effects.get(effect_key)
+
+        if existing is not None:
+            if existing.power != reduction_percent:
+                raise ValueError(
+                    "РћРґРёРЅ РёСЃС‚РѕС‡РЅРёРє РЅРµ РјРѕР¶РµС‚ РЅР°РєР»Р°РґС‹РІР°С‚СЊ С‰РёС‚С‹ "
+                    "СЃ СЂР°Р·РЅС‹Рј РїСЂРѕС†РµРЅС‚РѕРј СЃРЅРёР¶РµРЅРёСЏ СѓСЂРѕРЅР°."
+                )
+
+            existing.duration = duration
+            return True
+
+        target.effects[effect_key] = Effect(
+            name="percent_shield",
+            duration=duration,
+            power=reduction_percent,
+            source_id=source_id,
+        )
+
+        return True	
+
+
+========== .\game\turn_manager.py ==========
+
+from typing import Literal
+
+from game.battle import Battle, BattleUnit
+
+TurnSide = Literal["player", "enemy"]
+
+
+class TurnManager:
+    def __init__(self, battle: Battle):
+        self.battle = battle
+        self.current_side: TurnSide = "player"
+        self.round_number = 1
+
+        self.acted_unit_ids: set[int] = set()
+
+    def get_pending_units(self) -> list[BattleUnit]:
+        """
+        Р’РѕР·РІСЂР°С‰Р°РµС‚ Р¶РёРІС‹С… Р±РѕР№С†РѕРІ С‚РµРєСѓС‰РµР№ СЃС‚РѕСЂРѕРЅС‹,
+        РєРѕС‚РѕСЂС‹Рµ РµС‰С‘ РЅРµ СЃРѕРІРµСЂС€РёР»Рё РґРµР№СЃС‚РІРёРµ РІ СЌС‚РѕРј СЂР°СѓРЅРґРµ.
+        """
+        if self.battle.is_finished:
+            return []
+
+        return [
+            unit
+            for unit in self.battle.get_alive_units(self.current_side)
+            if unit.unit_id not in self.acted_unit_ids
+        ]
+
+    def is_phase_complete(self) -> bool:
+        """РџСЂРѕРІРµСЂСЏРµС‚, СЃРѕРІРµСЂС€РёР»Рё Р»Рё РІСЃРµ Р¶РёРІС‹Рµ Р±РѕР№С†С‹ РґРµР№СЃС‚РІРёРµ."""
+        return len(self.get_pending_units()) == 0
+
+    def complete_action(self, unit_id: int) -> None:
+        """
+        Р—Р°СЃС‡РёС‚С‹РІР°РµС‚ РґРµР№СЃС‚РІРёРµ Р±РѕР№С†Р° Рё РїСЂРё РЅРµРѕР±С…РѕРґРёРјРѕСЃС‚Рё
+        РїРµСЂРµРєР»СЋС‡Р°РµС‚ РѕС‡РµСЂРµРґСЊ.
+        """
+        if self.battle.is_finished:
+            raise RuntimeError("Р‘РѕР№ СѓР¶Рµ Р·Р°РІРµСЂС€С‘РЅ.")
+
+        unit = self.battle.get_unit(unit_id)
+
+        if unit is None:
+            raise ValueError("Р‘РѕРµС† РЅРµ РЅР°Р№РґРµРЅ.")
+
+        if not unit.is_alive:
+            raise ValueError("РњС‘СЂС‚РІС‹Р№ Р±РѕРµС† РЅРµ РјРѕР¶РµС‚ СЃРѕРІРµСЂС€РёС‚СЊ РґРµР№СЃС‚РІРёРµ.")
+
+        if unit.side != self.current_side:
+            raise ValueError("РЎРµР№С‡Р°СЃ РѕС‡РµСЂРµРґСЊ РґСЂСѓРіРѕР№ СЃС‚РѕСЂРѕРЅС‹.")
+
+        if unit_id in self.acted_unit_ids:
+            raise ValueError("Р­С‚РѕС‚ Р±РѕРµС† СѓР¶Рµ СЃРѕРІРµСЂС€РёР» РґРµР№СЃС‚РІРёРµ.")
+
+        self.acted_unit_ids.add(unit_id)
+        self._advance_if_complete()
+
+    def try_skip_stunned_unit(self, unit_id: int) -> bool:
+        """
+        РџСЂРѕРІРµСЂСЏРµС‚ РѕРіР»СѓС€РµРЅРёРµ Р±РѕР№С†Р°.
+
+        Р•СЃР»Рё Р±РѕРµС† РѕРіР»СѓС€С‘РЅ, РѕРЅ РїСЂРѕРїСѓСЃРєР°РµС‚ РґРµР№СЃС‚РІРёРµ,
+        РЅРѕ РµРіРѕ С…РѕРґ Р·Р°СЃС‡РёС‚С‹РІР°РµС‚СЃСЏ.
+        """
+        if self.battle.is_finished:
+            return False
+
+        unit = self.battle.get_unit(unit_id)
+
+        if unit is None or not unit.is_alive:
+            return False
+
+        if unit.side != self.current_side:
+            raise ValueError("РЎРµР№С‡Р°СЃ РѕС‡РµСЂРµРґСЊ РґСЂСѓРіРѕР№ СЃС‚РѕСЂРѕРЅС‹.")
+
+        if unit_id in self.acted_unit_ids:
+            raise ValueError("Р­С‚РѕС‚ Р±РѕРµС† СѓР¶Рµ СЃРѕРІРµСЂС€РёР» РґРµР№СЃС‚РІРёРµ.")
+
+        if self.battle.consume_stun(unit_id):
+            self.complete_action(unit_id)
+            return True
+
+        return False
+
+    def _advance_if_complete(self) -> None:
+        """РџРµСЂРµРєР»СЋС‡Р°РµС‚ СЃС‚РѕСЂРѕРЅСѓ, РєРѕРіРґР° РІСЃРµ Р¶РёРІС‹Рµ Р±РѕР№С†С‹ СЃС…РѕРґРёР»Рё."""
+        if self.battle.is_finished:
+            return
+
+        if not self.is_phase_complete():
+            return
+
+        self.acted_unit_ids.clear()
+
+        if self.current_side == "player":
+            self.current_side = "enemy"
+        else:
+            self.current_side = "player"
+            self.round_number += 1
+
+    def get_current_side(self) -> TurnSide:
+        return self.current_side
+
+    def get_round_number(self) -> int:
+        return self.round_number
+
+    def has_unit_acted(self, unit_id: int) -> bool:
+        return unit_id in self.acted_unit_ids
+
+
+========== .\game\ai.py ==========
+
+from __future__ import annotations
+
+import random
+from dataclasses import dataclass
+from typing import Literal
+
+from game.battle import Battle, BattleUnit
+from game.targeting import AttackType, get_available_targets
+
+
+ActionKind = Literal["attack", "ability", "defend"]
+
+
+@dataclass
+class AIOption:
+    """
+    Р’Р°СЂРёР°РЅС‚ РґРµР№СЃС‚РІРёСЏ, РєРѕС‚РѕСЂС‹Р№ РґРѕСЃС‚СѓРїРµРЅ РєРѕРЅРєСЂРµС‚РЅРѕРјСѓ РІСЂР°РіСѓ.
+
+    attack:
+        РћР±С‹С‡РЅР°СЏ Р°С‚Р°РєР°. РСЃРїРѕР»СЊР·СѓРµС‚ attack_type.
+
+    ability:
+        РЎРїРѕСЃРѕР±РЅРѕСЃС‚СЊ. ability_id Р·Р°РґР°С‘С‚СЃСЏ РёРіСЂРѕРІРѕР№ Р»РѕРіРёРєРѕР№.
+        target_ids РјРѕР¶РЅРѕ СѓРєР°Р·Р°С‚СЊ, РµСЃР»Рё СЃРїРѕСЃРѕР±РЅРѕСЃС‚СЊ С‚СЂРµР±СѓРµС‚ С†РµР»СЊ.
+
+    defend:
+        Р—Р°С‰РёС‚Р°. Р”РѕР±Р°РІР»СЏС‚СЊ СЌС‚РѕС‚ РІР°СЂРёР°РЅС‚ С‚РѕР»СЊРєРѕ С‚РѕРіРґР°,
+        РєРѕРіРґР° РІСЂР°РіСѓ СЂР°Р·СЂРµС€РµРЅРѕ Р·Р°С‰РёС‰Р°С‚СЊСЃСЏ.
+    """
+    kind: ActionKind
+    attack_type: AttackType = "normal"
+    ability_id: str | None = None
+    target_ids: list[int] | None = None
+
+
+@dataclass
+class AIAction:
+    """Р РµС€РµРЅРёРµ РР РЅР° РѕРґРёРЅ С…РѕРґ."""
+    unit_id: int
+    kind: ActionKind
+    target_id: int | None = None
+    attack_type: AttackType | None = None
+    ability_id: str | None = None
+
+
+class EnemyAI:
+    def __init__(self):
+        self.acted_unit_ids: set[int] = set()
+
+    def begin_turn(self) -> None:
+        """РќР°С‡РёРЅР°РµС‚ РЅРѕРІС‹Р№ С…РѕРґ РєРѕРјР°РЅРґС‹ РїСЂРѕС‚РёРІРЅРёРєРѕРІ."""
+        self.acted_unit_ids.clear()
+
+    def _get_ability_targets(
+        self,
+        battle: Battle,
+        attacker: BattleUnit,
+        option: AIOption,
+    ) -> list[BattleUnit]:
+        """Р’РѕР·РІСЂР°С‰Р°РµС‚ РґРѕРїСѓСЃС‚РёРјС‹Рµ С†РµР»Рё СЃРїРѕСЃРѕР±РЅРѕСЃС‚Рё."""
+        if option.target_ids is None:
+            return []
+
+        enemies = battle.get_alive_units(
+            "player" if attacker.side == "enemy" else "enemy"
+        )
+
+        allowed_ids = set(option.target_ids)
+
+        return [
+            unit for unit in enemies
+            if unit.unit_id in allowed_ids
+        ]
+
+    def _prepare_option(
+        self,
+        battle: Battle,
+        attacker: BattleUnit,
+        option: AIOption,
+    ) -> AIAction | None:
+        """РџСЂРѕРІРµСЂСЏРµС‚ РІР°СЂРёР°РЅС‚ РґРµР№СЃС‚РІРёСЏ Рё РіРѕС‚РѕРІРёС‚ РµРіРѕ Рє РІС‹РїРѕР»РЅРµРЅРёСЋ."""
+
+        if option.kind == "attack":
+            targets = get_available_targets(
+                battle,
+                attacker,
+                attack_type=option.attack_type,
+            )
+
+            if not targets:
+                return None
+
+            target = random.choice(targets)
+
+            return AIAction(
+                unit_id=attacker.unit_id,
+                kind="attack",
+                target_id=target.unit_id,
+                attack_type=option.attack_type,
+            )
+
+        if option.kind == "ability":
+            if not option.ability_id:
+                raise ValueError(
+                    "Р”Р»СЏ СЃРїРѕСЃРѕР±РЅРѕСЃС‚Рё РЅРµРѕР±С…РѕРґРёРјРѕ СѓРєР°Р·Р°С‚СЊ ability_id."
+                )
+
+            target_id = None
+
+            if option.target_ids is not None:
+                targets = self._get_ability_targets(
+                    battle,
+                    attacker,
+                    option,
+                )
+
+                if not targets:
+                    return None
+
+                target = random.choice(targets)
+                target_id = target.unit_id
+
+            return AIAction(
+                unit_id=attacker.unit_id,
+                kind="ability",
+                target_id=target_id,
+                ability_id=option.ability_id,
+            )
+
+        if option.kind == "defend":
+            return AIAction(
+                unit_id=attacker.unit_id,
+                kind="defend",
+            )
+
+        raise ValueError(f"РќРµРёР·РІРµСЃС‚РЅРѕРµ РґРµР№СЃС‚РІРёРµ РР: {option.kind}")
+
+    def choose_action(
+        self,
+        battle: Battle,
+        attacker: BattleUnit,
+        available_options: list[AIOption],
+    ) -> AIAction | None:
+        """
+        Р’С‹Р±РёСЂР°РµС‚ СЃР»СѓС‡Р°Р№РЅРѕРµ РґРѕСЃС‚СѓРїРЅРѕРµ РґРµР№СЃС‚РІРёРµ.
+
+        РћРґРёРЅ РІСЂР°Рі РјРѕР¶РµС‚ РїРѕР»СѓС‡РёС‚СЊ РЅРµ Р±РѕР»РµРµ РѕРґРЅРѕРіРѕ РґРµР№СЃС‚РІРёСЏ
+        Р·Р° РѕРґРёРЅ С…РѕРґ РєРѕРјР°РЅРґС‹ РїСЂРѕС‚РёРІРЅРёРєРѕРІ.
+        """
+        if battle.is_finished:
+            return None
+
+        if attacker.side != "enemy":
+            raise ValueError("EnemyAI РјРѕР¶РµС‚ СѓРїСЂР°РІР»СЏС‚СЊ С‚РѕР»СЊРєРѕ РІСЂР°РіР°РјРё.")
+
+        if not attacker.is_alive:
+            return None
+
+        if attacker.unit_id in self.acted_unit_ids:
+            return None
+
+        valid_actions = []
+
+        for option in available_options:
+            action = self._prepare_option(
+                battle,
+                attacker,
+                option,
+            )
+
+            if action is not None:
+                valid_actions.append(action)
+
+        if not valid_actions:
+            return None
+
+        selected_action = random.choice(valid_actions)
+
+        self.acted_unit_ids.add(attacker.unit_id)
+
+        return selected_action
+	
+
+========== .\main.py ==========
+
+import asyncio
+import logging
+
+from aiogram import Bot, Dispatcher
+from aiogram.types import BotCommand
+
+from config import BOT_TOKEN
+from bot.handlers import router
+from database.connection import create_db_pool, close_db_pool
+from database.models import create_tables
+from database.migration_runner import run_migrations
+
+
+async def main():
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s | %(levelname)s | %(message)s",
+    )
+
+    bot = Bot(token=BOT_TOKEN)
+    dp = Dispatcher()
+
+    dp.include_router(router)
+
+    db_pool = None
+
+    try:
+        db_pool = await create_db_pool()
+
+# Создаём базовую таблицу игроков
+        await create_tables(db_pool)
+
+# Применяем новые миграции
+        await run_migrations(db_pool)
+
+        dp["db_pool"] = db_pool
+
+        await bot.set_my_commands([
+            BotCommand(command="start", description="Главное меню"),
+            BotCommand(command="help", description="Помощь"),
+        ])
+
+        logging.info("Brawl Fights запущен!")
+
+        await dp.start_polling(bot)
+
+    finally:
+        if db_pool is not None:
+            await close_db_pool(db_pool)
+
+        await bot.session.close()
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
+

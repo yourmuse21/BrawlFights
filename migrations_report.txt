@@ -1,0 +1,492 @@
+﻿
+========== 001_initial_schema.sql ==========
+
+-- =====================================================
+-- BRAWL FIGHTS
+-- Migration 001: Initial database schema
+-- =====================================================
+
+
+-- 1. PLAYERS
+-- РћСЃРЅРѕРІРЅС‹Рµ РґР°РЅРЅС‹Рµ РёРіСЂРѕРєРѕРІ
+
+ALTER TABLE players
+    ADD COLUMN IF NOT EXISTS display_name TEXT,
+    ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+
+
+-- 2. FIGHTERS
+-- РљР°С‚Р°Р»РѕРі РІСЃРµС… Р±РѕР№С†РѕРІ РёРіСЂС‹
+
+CREATE TABLE IF NOT EXISTS fighters (
+    fighter_id SERIAL PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE,
+    description TEXT,
+    rarity TEXT NOT NULL DEFAULT 'common',
+    base_health INTEGER NOT NULL DEFAULT 100,
+    base_attack INTEGER NOT NULL DEFAULT 10,
+    base_defense INTEGER NOT NULL DEFAULT 0,
+    is_available BOOLEAN NOT NULL DEFAULT TRUE
+);
+
+
+-- 3. PLAYER FIGHTERS
+-- Р‘РѕР№С†С‹, РїСЂРёРЅР°РґР»РµР¶Р°С‰РёРµ РёРіСЂРѕРєР°Рј
+
+CREATE TABLE IF NOT EXISTS player_fighters (
+    player_fighter_id BIGSERIAL PRIMARY KEY,
+    user_id BIGINT NOT NULL REFERENCES players(user_id) ON DELETE CASCADE,
+    fighter_id INTEGER NOT NULL REFERENCES fighters(fighter_id),
+    level INTEGER NOT NULL DEFAULT 1,
+    experience INTEGER NOT NULL DEFAULT 0,
+    obtained_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE(user_id, fighter_id),
+    CHECK(level >= 1),
+    CHECK(experience >= 0)
+);
+
+
+-- 4. SKINS
+-- РљР°С‚Р°Р»РѕРі СЃРєРёРЅРѕРІ
+
+CREATE TABLE IF NOT EXISTS skins (
+    skin_id SERIAL PRIMARY KEY,
+    fighter_id INTEGER NOT NULL REFERENCES fighters(fighter_id),
+    name TEXT NOT NULL,
+    description TEXT,
+    is_default BOOLEAN NOT NULL DEFAULT FALSE,
+    UNIQUE(fighter_id, name)
+);
+
+
+-- 5. PLAYER SKINS
+-- РЎРєРёРЅС‹, РїСЂРёРЅР°РґР»РµР¶Р°С‰РёРµ РёРіСЂРѕРєР°Рј
+
+CREATE TABLE IF NOT EXISTS player_skins (
+    user_id BIGINT NOT NULL REFERENCES players(user_id) ON DELETE CASCADE,
+    skin_id INTEGER NOT NULL REFERENCES skins(skin_id),
+    obtained_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY(user_id, skin_id)
+);
+
+
+-- 6. PLAYER TEAMS
+-- РљРѕРјР°РЅРґС‹ РёРіСЂРѕРєРѕРІ
+
+CREATE TABLE IF NOT EXISTS player_teams (
+    team_id BIGSERIAL PRIMARY KEY,
+    user_id BIGINT NOT NULL REFERENCES players(user_id) ON DELETE CASCADE,
+    name TEXT NOT NULL DEFAULT 'РћСЃРЅРѕРІРЅР°СЏ РєРѕРјР°РЅРґР°',
+    is_active BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+
+-- 7. TEAM SLOTS
+-- РЎРѕСЃС‚Р°РІ РєРѕРјР°РЅРґС‹ (РјР°РєСЃРёРјСѓРј 3 Р±РѕР№С†Р°)
+
+CREATE TABLE IF NOT EXISTS team_slots (
+    team_id BIGINT NOT NULL REFERENCES player_teams(team_id) ON DELETE CASCADE,
+    slot INTEGER NOT NULL,
+    player_fighter_id BIGINT NOT NULL REFERENCES player_fighters(player_fighter_id),
+    PRIMARY KEY(team_id, slot),
+    UNIQUE(team_id, player_fighter_id),
+    CHECK(slot BETWEEN 1 AND 3)
+);
+
+
+-- 8. EQUIPMENT TEMPLATES
+-- РљР°С‚Р°Р»РѕРі РїСЂРµРґРјРµС‚РѕРІ СЌРєРёРїРёСЂРѕРІРєРё
+
+CREATE TABLE IF NOT EXISTS equipment_templates (
+    equipment_id SERIAL PRIMARY KEY,
+    name TEXT NOT NULL,
+    description TEXT,
+    equipment_type TEXT NOT NULL,
+    rarity TEXT NOT NULL CHECK (
+        rarity IN ('common', 'rare', 'epic')
+    ),
+    base_stats JSONB NOT NULL DEFAULT '{}'::jsonb,
+    effect JSONB,
+    UNIQUE(name, rarity)
+);
+
+
+-- 9. PLAYER EQUIPMENT
+-- РџСЂРµРґРјРµС‚С‹ СЌРєРёРїРёСЂРѕРІРєРё РёРіСЂРѕРєРѕРІ
+
+CREATE TABLE IF NOT EXISTS player_equipment (
+    player_equipment_id BIGSERIAL PRIMARY KEY,
+    user_id BIGINT NOT NULL REFERENCES players(user_id) ON DELETE CASCADE,
+    equipment_id INTEGER NOT NULL REFERENCES equipment_templates(equipment_id),
+    fighter_id BIGINT REFERENCES player_fighters(player_fighter_id),
+    is_equipped BOOLEAN NOT NULL DEFAULT FALSE,
+    obtained_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+
+-- 10. INVENTORY ITEMS
+-- РљР°С‚Р°Р»РѕРі РѕСЃС‚Р°Р»СЊРЅС‹С… РїСЂРµРґРјРµС‚РѕРІ
+
+CREATE TABLE IF NOT EXISTS inventory_items (
+    item_id SERIAL PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE,
+    description TEXT,
+    item_type TEXT NOT NULL
+);
+
+
+-- 11. PLAYER INVENTORY
+-- РРЅРІРµРЅС‚Р°СЂСЊ РёРіСЂРѕРєРѕРІ
+
+CREATE TABLE IF NOT EXISTS player_inventory (
+    user_id BIGINT NOT NULL REFERENCES players(user_id) ON DELETE CASCADE,
+    item_id INTEGER NOT NULL REFERENCES inventory_items(item_id),
+    quantity INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY(user_id, item_id),
+    CHECK(quantity >= 0)
+);
+
+
+-- 12. CAMPAIGN PROGRESS
+-- РџСЂРѕРіСЂРµСЃСЃ РїСЂРѕС…РѕР¶РґРµРЅРёСЏ РєР°РјРїР°РЅРёРё
+
+CREATE TABLE IF NOT EXISTS campaign_progress (
+    user_id BIGINT NOT NULL REFERENCES players(user_id) ON DELETE CASCADE,
+    level_number INTEGER NOT NULL,
+    is_completed BOOLEAN NOT NULL DEFAULT FALSE,
+    stars INTEGER NOT NULL DEFAULT 0,
+    completed_at TIMESTAMPTZ,
+    PRIMARY KEY(user_id, level_number),
+    CHECK(level_number BETWEEN 1 AND 25),
+    CHECK(stars BETWEEN 0 AND 3)
+);
+
+
+-- 13. BATTLES
+-- РћР±С‰Р°СЏ РёРЅС„РѕСЂРјР°С†РёСЏ Рѕ СЃСЂР°Р¶РµРЅРёСЏС…
+
+CREATE TABLE IF NOT EXISTS battles (
+    battle_id BIGSERIAL PRIMARY KEY,
+    battle_type TEXT NOT NULL CHECK (
+        battle_type IN ('campaign', 'pvp', 'test')
+    ),
+    status TEXT NOT NULL DEFAULT 'waiting' CHECK (
+        status IN ('waiting', 'active', 'completed', 'cancelled')
+    ),
+    campaign_level INTEGER,
+    current_turn INTEGER NOT NULL DEFAULT 0,
+    winner_player_id BIGINT REFERENCES players(user_id),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    finished_at TIMESTAMPTZ
+);
+
+
+-- 14. BATTLE PARTICIPANTS
+-- РЈС‡Р°СЃС‚РЅРёРєРё СЃСЂР°Р¶РµРЅРёСЏ
+
+CREATE TABLE IF NOT EXISTS battle_participants (
+    participant_id BIGSERIAL PRIMARY KEY,
+    battle_id BIGINT NOT NULL REFERENCES battles(battle_id) ON DELETE CASCADE,
+    user_id BIGINT REFERENCES players(user_id),
+    side INTEGER NOT NULL CHECK(side IN (1, 2)),
+    is_bot BOOLEAN NOT NULL DEFAULT FALSE,
+
+    CHECK (
+        (is_bot = TRUE AND user_id IS NULL)
+        OR
+        (is_bot = FALSE AND user_id IS NOT NULL)
+    ),
+    UNIQUE(battle_id, participant_id),
+    UNIQUE(participant_id, user_id)
+);
+
+CREATE UNIQUE INDEX uq_battle_participants_player
+    ON battle_participants (battle_id, user_id)
+    WHERE user_id IS NOT NULL;
+
+CREATE UNIQUE INDEX uq_battle_participants_bot
+    ON battle_participants (battle_id, side)
+    WHERE is_bot = TRUE;
+
+
+-- 15. BATTLE UNITS
+-- Р‘РѕР№С†С‹ РІРЅСѓС‚СЂРё РєРѕРЅРєСЂРµС‚РЅРѕРіРѕ СЃСЂР°Р¶РµРЅРёСЏ
+
+CREATE TABLE IF NOT EXISTS battle_units (
+    battle_unit_id BIGSERIAL PRIMARY KEY,
+
+    battle_id BIGINT NOT NULL
+        REFERENCES battles(battle_id) ON DELETE CASCADE,
+
+    participant_id BIGINT NOT NULL
+        REFERENCES battle_participants(participant_id),
+
+    user_id BIGINT REFERENCES players(user_id),
+
+    player_fighter_id BIGINT
+        REFERENCES player_fighters(player_fighter_id),
+
+    fighter_id INTEGER NOT NULL
+        REFERENCES fighters(fighter_id),
+
+    position INTEGER NOT NULL CHECK(position BETWEEN 1 AND 25),
+
+    current_health INTEGER NOT NULL,
+    current_super_charge INTEGER NOT NULL DEFAULT 0,
+
+    is_alive BOOLEAN NOT NULL DEFAULT TRUE,
+
+    stats_snapshot JSONB NOT NULL DEFAULT '{}'::jsonb,
+
+    UNIQUE(battle_id, position),
+    UNIQUE(battle_id, battle_unit_id),
+
+    CHECK(current_health >= 0),
+    CHECK(current_super_charge BETWEEN 0 AND 100),
+
+    CHECK (
+        (user_id IS NULL AND player_fighter_id IS NULL)
+        OR
+        (user_id IS NOT NULL AND player_fighter_id IS NOT NULL)
+    ),
+    FOREIGN KEY (battle_id, participant_id)
+        REFERENCES battle_participants(battle_id, participant_id),
+
+    FOREIGN KEY (participant_id, user_id)
+        REFERENCES battle_participants(participant_id, user_id),
+
+    FOREIGN KEY (user_id, player_fighter_id)
+        REFERENCES player_fighters(user_id, player_fighter_id)
+);
+
+
+-- 16. BATTLE ACTIONS
+-- РСЃС‚РѕСЂРёСЏ РґРµР№СЃС‚РІРёР№ РІРѕ РІСЂРµРјСЏ Р±РѕСЏ
+
+CREATE TABLE IF NOT EXISTS battle_actions (
+    action_id BIGSERIAL PRIMARY KEY,
+
+    battle_id BIGINT NOT NULL
+        REFERENCES battles(battle_id) ON DELETE CASCADE,
+
+    turn_number INTEGER NOT NULL,
+
+    battle_unit_id BIGINT,
+
+    action_type TEXT NOT NULL,
+
+    action_data JSONB NOT NULL DEFAULT '{}'::jsonb,
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    FOREIGN KEY (battle_id, battle_unit_id)
+        REFERENCES battle_units(battle_id, battle_unit_id)
+);
+
+
+-- 17. PLAYER REWARDS
+-- РСЃС‚РѕСЂРёСЏ РїРѕР»СѓС‡РµРЅРЅС‹С… РЅР°РіСЂР°Рґ
+
+CREATE TABLE IF NOT EXISTS player_rewards (
+    reward_id BIGSERIAL PRIMARY KEY,
+    user_id BIGINT NOT NULL REFERENCES players(user_id) ON DELETE CASCADE,
+    reward_type TEXT NOT NULL,
+    reward_data JSONB NOT NULL DEFAULT '{}'::jsonb,
+    source TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+
+-- 18. INDEXES
+-- РРЅРґРµРєСЃС‹ РґР»СЏ СѓСЃРєРѕСЂРµРЅРёСЏ Р·Р°РїСЂРѕСЃРѕРІ
+
+CREATE INDEX IF NOT EXISTS idx_player_fighters_user
+    ON player_fighters(user_id);
+
+CREATE INDEX IF NOT EXISTS idx_player_equipment_user
+    ON player_equipment(user_id);
+
+CREATE INDEX IF NOT EXISTS idx_player_inventory_user
+    ON player_inventory(user_id);
+
+CREATE INDEX IF NOT EXISTS idx_battles_type_status
+    ON battles(battle_type, status);
+
+CREATE INDEX IF NOT EXISTS idx_battle_participants_user
+    ON battle_participants(user_id);
+
+CREATE INDEX IF NOT EXISTS idx_battle_actions_battle
+    ON battle_actions(battle_id, turn_number);
+
+CREATE INDEX IF NOT EXISTS idx_player_rewards_user
+    ON player_rewards(user_id, created_at);
+
+
+========== 002_currency_system.sql ==========
+CREATE TABLE IF NOT EXISTS currency_transactions (
+    transaction_id BIGSERIAL PRIMARY KEY,
+
+    user_id BIGINT NOT NULL
+        REFERENCES players(user_id) ON DELETE CASCADE,
+
+    currency TEXT NOT NULL
+        CHECK (currency IN ('coins', 'gems')),
+
+    operation TEXT NOT NULL
+        CHECK (operation IN ('credit', 'debit')),
+
+    amount INTEGER NOT NULL
+        CHECK (amount > 0),
+
+    balance_after INTEGER NOT NULL
+        CHECK (balance_after >= 0),
+
+    reason TEXT NOT NULL,
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_currency_transactions_user
+ON currency_transactions (user_id, created_at DESC);
+
+========== 003_equipment_and_integrity.sql ==========
+
+-- =====================================================
+-- BRAWL FIGHTS
+-- Migration 003: Equipment and data integrity
+-- =====================================================
+
+
+-- 1. TEAM OWNERSHIP
+-- РџСЂРѕРІРµСЂСЏРµРј, С‡С‚Рѕ Р±РѕРµС† РїСЂРёРЅР°РґР»РµР¶РёС‚ РІР»Р°РґРµР»СЊС†Сѓ РєРѕРјР°РЅРґС‹.
+
+ALTER TABLE player_fighters
+    ADD CONSTRAINT uq_player_fighters_owner
+    UNIQUE (user_id, player_fighter_id);
+
+ALTER TABLE player_fighters
+    ADD CONSTRAINT uq_player_fighters_id_fighter
+    UNIQUE (player_fighter_id, fighter_id);
+
+ALTER TABLE battle_units
+    ADD CONSTRAINT fk_battle_units_player_fighter_type
+    FOREIGN KEY (player_fighter_id, fighter_id)
+    REFERENCES player_fighters (player_fighter_id, fighter_id);
+
+ALTER TABLE player_teams
+    ADD CONSTRAINT uq_player_teams_owner
+    UNIQUE (user_id, team_id);
+
+ALTER TABLE team_slots
+    ADD COLUMN user_id BIGINT;
+
+UPDATE team_slots ts
+SET user_id = pt.user_id
+FROM player_teams pt
+WHERE pt.team_id = ts.team_id;
+
+ALTER TABLE team_slots
+    ALTER COLUMN user_id SET NOT NULL;
+
+ALTER TABLE team_slots
+    ADD CONSTRAINT fk_team_slots_team_owner
+    FOREIGN KEY (user_id, team_id)
+    REFERENCES player_teams (user_id, team_id)
+    ON DELETE CASCADE;
+
+ALTER TABLE team_slots
+    ADD CONSTRAINT fk_team_slots_fighter_owner
+    FOREIGN KEY (user_id, player_fighter_id)
+    REFERENCES player_fighters (user_id, player_fighter_id)
+    ON DELETE CASCADE;
+
+
+-- 2. EQUIPMENT TYPES
+-- Р Р°Р·СЂРµС€Р°РµРј С‚РѕР»СЊРєРѕ РѕСЂСѓР¶РёРµ Рё Р·Р°С‰РёС‚Сѓ.
+
+ALTER TABLE equipment_templates
+    ADD CONSTRAINT chk_equipment_templates_type
+    CHECK (equipment_type IN ('weapon', 'defense'));
+
+ALTER TABLE equipment_templates
+    ADD CONSTRAINT uq_equipment_templates_id_type
+    UNIQUE (equipment_id, equipment_type);
+
+
+-- 3. PLAYER EQUIPMENT OWNERSHIP
+-- РџСЂРµРґРјРµС‚ РјРѕР¶РµС‚ Р±С‹С‚СЊ РЅР°Р·РЅР°С‡РµРЅ С‚РѕР»СЊРєРѕ СЃРѕР±СЃС‚РІРµРЅРЅРѕРјСѓ Р±РѕР№С†Сѓ.
+
+ALTER TABLE player_equipment
+    ADD COLUMN equipment_type TEXT;
+
+UPDATE player_equipment pe
+SET equipment_type = et.equipment_type
+FROM equipment_templates et
+WHERE et.equipment_id = pe.equipment_id;
+
+ALTER TABLE player_equipment
+    ALTER COLUMN equipment_type SET NOT NULL;
+
+ALTER TABLE player_equipment
+    ADD CONSTRAINT chk_player_equipment_type
+    CHECK (equipment_type IN ('weapon', 'defense'));
+
+ALTER TABLE player_equipment
+    ADD CONSTRAINT fk_player_equipment_template_type
+    FOREIGN KEY (equipment_id, equipment_type)
+    REFERENCES equipment_templates (equipment_id, equipment_type);
+
+ALTER TABLE player_equipment
+    ADD CONSTRAINT fk_player_equipment_fighter_owner
+    FOREIGN KEY (user_id, fighter_id)
+    REFERENCES player_fighters (user_id, player_fighter_id)
+    ON DELETE CASCADE;
+
+
+-- 4. EQUIPMENT SLOTS
+-- РќРµР»СЊР·СЏ СЌРєРёРїРёСЂРѕРІР°С‚СЊ РїСЂРµРґРјРµС‚ Р±РµР· РЅР°Р·РЅР°С‡РµРЅРЅРѕРіРѕ Р±РѕР№С†Р°.
+
+ALTER TABLE player_equipment
+    ADD CONSTRAINT chk_equipped_requires_fighter
+    CHECK (NOT is_equipped OR fighter_id IS NOT NULL);
+
+-- РЈ РѕРґРЅРѕРіРѕ Р±РѕР№С†Р° РјРѕР¶РµС‚ Р±С‹С‚СЊ С‚РѕР»СЊРєРѕ РѕРґРЅРѕ РѕСЂСѓР¶РёРµ
+-- Рё С‚РѕР»СЊРєРѕ РѕРґРёРЅ РїСЂРµРґРјРµС‚ Р·Р°С‰РёС‚С‹ РѕРґРЅРѕРІСЂРµРјРµРЅРЅРѕ.
+
+CREATE UNIQUE INDEX uq_player_equipment_equipped_slot
+    ON player_equipment (fighter_id, equipment_type)
+    WHERE is_equipped = TRUE;
+
+-- 5. ONLY ONE ACTIVE TEAM PER PLAYER
+CREATE UNIQUE INDEX uq_player_teams_one_active
+    ON player_teams (user_id)
+    WHERE is_active = TRUE;
+
+-- =====================================================
+-- END OF MIGRATION 003
+-- =====================================================
+
+
+========== 004_tutorial_progress.sql ==========
+
+-- =====================================================
+-- BRAWL FIGHTS
+-- Migration 004: Tutorial progress
+-- =====================================================
+
+CREATE TABLE IF NOT EXISTS tutorial_progress (
+    user_id BIGINT PRIMARY KEY
+        REFERENCES players(user_id) ON DELETE CASCADE,
+
+    current_step TEXT NOT NULL DEFAULT 'intro',
+
+    completed_at TIMESTAMPTZ,
+
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- =====================================================
+-- END OF MIGRATION 004
+-- =====================================================
+

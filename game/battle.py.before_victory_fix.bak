@@ -1,0 +1,578 @@
+
+from dataclasses import dataclass, field
+from typing import Literal
+
+
+Side = Literal["player", "enemy"]
+
+
+@dataclass
+class Effect:
+    name: str
+    duration: int
+    power: int = 0
+    source_id: int | None = None
+    round_based: bool = False
+
+    def __post_init__(self):
+        if not isinstance(self.name, str) or not self.name.strip():
+            raise ValueError("У эффекта должно быть название.")
+        if self.duration <= 0:
+            raise ValueError("Длительность эффекта должна быть больше нуля.")
+        if self.power < 0:
+            raise ValueError("Сила эффекта не может быть отрицательной.")
+
+
+@dataclass
+class BattleUnit:
+    unit_id: int
+    fighter_name: str
+    side: Side
+    position: int
+    max_health: int
+    attack: int
+    current_health: int | None = None
+    super_charge: int = 0
+    effects: dict[str, Effect] = field(default_factory=dict)
+    is_alive: bool = True
+    occupied_positions: tuple[int, ...] = ()
+    damage_bonus: int = 0
+    attack_hits: int = 1
+    rage_active: bool = False
+    gear_effects: list[dict] = field(default_factory=list)
+
+    def __post_init__(self):
+        if self.current_health is None:
+            self.current_health = self.max_health
+
+        if self.max_health <= 0:
+            raise ValueError("Максимальное здоровье должно быть больше нуля.")
+
+        if self.attack < 0:
+            raise ValueError("Атака не может быть отрицательной.")
+
+        if self.damage_bonus < 0:
+            raise ValueError("Бонус урона не может быть отрицательным.")
+        if self.attack_hits < 1:
+            raise ValueError("Количество попаданий за действие должно быть не меньше одного.")
+        if not isinstance(self.rage_active, bool):
+            raise ValueError("Состояние ярости должно быть логическим.")
+
+        if not 0 <= self.current_health <= self.max_health:
+            raise ValueError("Некорректное текущее здоровье.")
+
+        if not 0 <= self.super_charge <= 100:
+            raise ValueError("Заряд супера должен быть от 0 до 100.")
+
+        if not 1 <= self.position <= 25:
+            raise ValueError("Позиция должна быть от 1 до 25.")
+
+        if self.side not in ("player", "enemy"):
+            raise ValueError("Неизвестная сторона боя.")
+
+        if not self.occupied_positions:
+            self.occupied_positions = (self.position,)
+        else:
+            self.occupied_positions = tuple(dict.fromkeys(map(int, self.occupied_positions)))
+            if self.position not in self.occupied_positions or any(not 1 <= p <= 25 for p in self.occupied_positions):
+                raise ValueError("Некорректная область занимаемых клеток.")
+
+        self.is_alive = self.current_health > 0
+
+
+class Battle:
+    PLAYER_POSITIONS = set(range(16, 26))
+    ENEMY_POSITIONS = set(range(1, 11))
+
+    def __init__(self, tutorial: bool = False):
+        self.units: dict[int, BattleUnit] = {}
+        self.tutorial = tutorial
+        self.super_charge_per_attack = 9
+        self.is_finished = False
+        self.winner: Side | None = None
+        self.campaign_level: int | None = None
+        self.victory_on_boss_death: int | None = None
+        self.starr_drop_unit_id: int | None = None
+        self.poko_rescue_on_drop: bool = False
+        self.special_turn_limits: dict[int, int] = {}
+        self.unit_action_counts: dict[int, int] = {}
+        self.lucky_drop_earned: bool = False
+
+    def add_unit(self, unit: BattleUnit) -> None:
+        if self.is_finished:
+            raise RuntimeError("Бой уже завершён.")
+
+        if unit.unit_id in self.units:
+            raise ValueError("Боец с таким ID уже добавлен.")
+
+        # Поддерживаем старый API, где тесты/сценарии могут напрямую
+        # менять position одиночной сущности после создания объекта.
+        if len(unit.occupied_positions) == 1 and unit.occupied_positions[0] != unit.position:
+            unit.occupied_positions = (unit.position,)
+        # Старые тесты и обработчики иногда напрямую присваивают position;
+        # синхронизируем одно-клеточные сущности перед проверкой занятости.
+        for existing in self.units.values():
+            if len(existing.occupied_positions) == 1 and existing.occupied_positions[0] != existing.position:
+                existing.occupied_positions = (existing.position,)
+        occupied = set(unit.occupied_positions)
+        if any(
+            existing.is_alive and occupied.intersection(existing.occupied_positions)
+            for existing in self.units.values()
+        ):
+            raise ValueError("Одна из клеток уже занята.")
+
+        if not 1 <= unit.position <= 25:
+            raise ValueError("Позиция должна находиться в пределах поля 1–25.")
+
+        self.units[unit.unit_id] = unit
+
+    def move_unit(self, unit_id: int, new_position: int) -> bool:
+        if self.is_finished:
+            raise RuntimeError("Нельзя перемещаться после завершения боя.")
+
+        if not 1 <= new_position <= 25:
+            raise ValueError("Позиция должна быть от 1 до 25.")
+
+        unit = self.get_unit(unit_id)
+
+        if unit is None or not unit.is_alive:
+            return False
+
+        if unit.position == new_position:
+            return True
+
+        # Сохраняем форму многоклеточной сущности при перемещении.
+        row_delta = (new_position - 1) // 5 - (unit.position - 1) // 5
+        col_delta = (new_position - 1) % 5 - (unit.position - 1) % 5
+        new_footprint = tuple(
+            ((cell - 1) // 5 + row_delta) * 5
+            + ((cell - 1) % 5 + col_delta) + 1
+            for cell in unit.occupied_positions
+        )
+        if any(not 1 <= cell <= 25 for cell in new_footprint):
+            return False
+        if any(self.get_unit_at(cell) not in (None, unit) for cell in new_footprint):
+            return False
+        unit.position = new_position
+        unit.occupied_positions = new_footprint
+        return True
+
+    def get_unit(self, unit_id: int) -> BattleUnit | None:
+        return self.units.get(unit_id)
+
+    def get_alive_units(
+        self,
+        side: Side | None = None,
+    ) -> list[BattleUnit]:
+        result = [
+            unit for unit in self.units.values()
+            if unit.is_alive
+        ]
+
+        if side is not None:
+            result = [
+                unit for unit in result
+                if unit.side == side
+            ]
+
+        return sorted(result, key=lambda unit: unit.position)
+
+    def get_unit_at(self, position: int) -> BattleUnit | None:
+        for unit in self.units.values():
+            if position in unit.occupied_positions and unit.is_alive:
+                return unit
+
+        return None
+
+    def apply_damage(
+        self,
+    target_id: int,
+        damage: int,
+    ) -> int:
+        if damage < 0:
+            raise ValueError("Урон не может быть отрицательным.")
+
+        target = self.get_unit(target_id)
+
+        if target is None or not target.is_alive:
+            return 0
+
+        actual_damage = damage
+
+        # Постоянная защита экипировки «Бронированный»: -5% всего входящего урона.
+        if any(e.get("id") == "armored" for e in target.gear_effects):
+            actual_damage = actual_damage * 95 // 100
+
+        shields = [
+            effect
+            for effect in target.effects.values()
+            if effect.name == "percent_shield"
+        ]
+
+        for shield in shields:
+            actual_damage = (
+                actual_damage * (100 - shield.power)
+            ) // 100
+
+        # Эль Примо принимает указанную долю урона вместо защищаемого союзника.
+        intercept = target.effects.get("damage_intercept")
+        if intercept is not None and intercept.source_id is not None and actual_damage > 0:
+            protector = self.get_unit(intercept.source_id)
+            if protector is not None and protector.is_alive and protector.unit_id != target.unit_id:
+                redirected = actual_damage * intercept.power // 100
+                if redirected:
+                    self.apply_damage(protector.unit_id, redirected)
+                    actual_damage -= redirected
+
+        actual_damage = min(actual_damage, target.current_health)
+        target.current_health -= actual_damage
+
+        # Пассивка Кайдзю: при первом достижении половины здоровья
+        # навсегда получает +10% к прямому урону до конца боя.
+        if (
+            target.fighter_name == "Кайдзю"
+            and target.side == "enemy"
+            and not target.rage_active
+            and target.current_health > 0
+            and target.current_health * 2 <= target.max_health
+        ):
+            target.rage_active = True
+
+        if target.current_health <= 0:
+            target.current_health = 0
+            target.is_alive = False
+            target.effects.clear()
+
+        died = not target.is_alive
+        if died:
+            self._on_unit_defeated(target)
+        self.check_victory()
+        return actual_damage
+
+    def apply_attack_damage(self, attacker_id: int, target_id: int, base_damage: int) -> int:
+        """Наносит прямой урон с учётом ярости, пассивки Шелли и оружия."""
+        if base_damage < 0:
+            raise ValueError("Урон не может быть отрицательным.")
+        attacker = self.get_unit(attacker_id)
+        target = self.get_unit(target_id)
+        if attacker is None or not attacker.is_alive or target is None or not target.is_alive:
+            return 0
+
+        import random
+        damage = base_damage * 110 // 100 if attacker.rage_active else base_damage
+        damage += attacker.damage_bonus
+
+        # Эффект «Усилитель»: +15% урона при здоровье ниже половины.
+        if any(e.get("id") == "amplifier" for e in attacker.gear_effects) and attacker.current_health * 2 < attacker.max_health:
+            damage = damage * 115 // 100
+        # Критический удар: 10% шанс усилить попадание на 30%.
+        if any(e.get("id") == "critical_hit" and random.random() < 0.10 for e in attacker.gear_effects):
+            damage = damage * 130 // 100
+
+        # Пассивка Шелли: +50% урона по противнику на той же горизонтали
+        # или вертикали. Применяется ко всем прямым попаданиям, включая
+        # её суперспособность, поскольку способности используют этот метод.
+        if (
+            attacker.side == "player"
+            and attacker.fighter_name == "Шелли"
+            and target.side == "enemy"
+        ):
+            same_row = (attacker.position - 1) // 5 == (target.position - 1) // 5
+            same_column = (attacker.position - 1) % 5 == (target.position - 1) % 5
+            if same_row or same_column:
+                damage = damage * 150 // 100
+
+        # «Скольжение»: 5% шанс полностью избежать атаки.
+        if any(e.get("id") == "dodge" and random.random() < 0.05 for e in target.gear_effects):
+            return 0
+
+        actual = self.apply_damage(target_id, damage)
+        if actual > 0 and attacker.is_alive:
+            if not self.lucky_drop_earned and any(e.get("id") == "lucky_drop" and random.random() < 0.01 for e in attacker.gear_effects):
+                self.lucky_drop_earned = True
+            vamp = attacker.effects.get("damage_vampirism")
+            if vamp is not None:
+                self.heal(attacker.unit_id, actual * vamp.power // 100)
+            if any(e.get("id") == "lifesteal" for e in attacker.gear_effects):
+                self.heal(attacker.unit_id, actual * 8 // 100)
+            # «Оглушающий удар»: 5% шанс пропустить следующий ход.
+            if target.is_alive and any(e.get("id") == "stun_chance" and random.random() < 0.05 for e in attacker.gear_effects):
+                self.apply_stun(target.unit_id, 1)
+            # «Очищение»: 13% шанс снять положительные эффекты цели.
+            if target.is_alive and any(e.get("id") == "cleanse" and random.random() < 0.13 for e in attacker.gear_effects):
+                positive = {"percent_shield", "damage_intercept", "damage_vampirism", "damage_reflect", "negative_immunity"}
+                for key in list(target.effects):
+                    if key in positive:
+                        target.effects.pop(key, None)
+        if target.is_alive:
+            # «Контратака»: 15% шанс вернуть 10% урона атакующего.
+            if any(e.get("id") == "counterattack" and random.random() < 0.15 for e in target.gear_effects):
+                self.apply_damage(attacker.unit_id, damage * 10 // 100)
+            # Реакции защиты срабатывают на само попадание, даже если щит
+            # округлил фактический урон до нуля.
+            guard = target.effects.get("venom_guard")
+            if guard is not None:
+                self.apply_poison(attacker.unit_id, 2, guard.power)
+            reflect = target.effects.get("damage_reflect")
+            if reflect is not None:
+                self.apply_damage(attacker.unit_id, reflect.power)
+        # «Цепная атака»: 15% шанс нанести случайному другому врагу 10% урона.
+        if actual > 0 and any(e.get("id") == "chain_attack" and random.random() < 0.15 for e in attacker.gear_effects):
+            other_enemies = [u for u in self.get_alive_units(target.side) if u.unit_id != target.unit_id]
+            if other_enemies:
+                self.apply_damage(random.choice(other_enemies).unit_id, damage * 10 // 100)
+        return actual
+
+    def heal(self, target_id: int, amount: int) -> int:
+        if amount < 0:
+            raise ValueError("Лечение не может быть отрицательным.")
+
+        target = self.get_unit(target_id)
+
+        if target is None or not target.is_alive:
+            return 0
+
+        old_health = target.current_health
+        target.current_health = min(
+            target.max_health,
+            target.current_health + amount,
+        )
+
+        return target.current_health - old_health
+
+    def charge_super(
+        self,
+        unit_id: int,
+        amount: int | None = None,
+    ) -> int:
+        unit = self.get_unit(unit_id)
+
+        if unit is None or not unit.is_alive:
+            return 0
+
+        if "stun" in unit.effects:
+            return 0
+
+        charge = (
+            self.super_charge_per_attack
+            if amount is None
+            else amount
+        )
+        if any(e.get("id") == "supercharged" for e in unit.gear_effects):
+            charge += 3
+
+        if charge < 0:
+            raise ValueError("Заряд не может быть отрицательным.")
+
+        old_charge = unit.super_charge
+        unit.super_charge = min(100, old_charge + charge)
+
+        return unit.super_charge - old_charge
+
+    def apply_stun(self, target_id: int, duration: int = 1) -> bool:
+        return self._apply_effect(
+            target_id,
+            Effect(name="stun", duration=duration),
+        )
+
+    def apply_poison(
+        self,
+        target_id: int,
+        duration: int,
+        damage: int,
+    ) -> bool:
+        if damage < 0:
+            raise ValueError("Урон яда не может быть отрицательным.")
+
+        return self._apply_effect(
+            target_id,
+            Effect(
+                name="poison",
+                duration=duration,
+                power=damage,
+            ),
+        )
+
+    def _apply_effect(
+        self,
+        target_id: int,
+        effect: Effect,
+    ) -> bool:
+        if effect.duration <= 0:
+            raise ValueError("Длительность эффекта должна быть больше нуля.")
+
+        target = self.get_unit(target_id)
+
+        if target is None or not target.is_alive:
+            return False
+
+        # Иммунитет Фрэнка блокирует новые отрицательные эффекты.
+        if effect.name in {"poison", "stun", "burn", "slow", "weakness", "silence", "blind", "freeze", "bleed"} and "negative_immunity" in target.effects:
+            return False
+        # Повторное наложение заменяет эффект,
+        # а не складывает его длительность или силу.
+        target.effects[effect.name] = effect
+        return True
+
+    def consume_stun(self, unit_id: int) -> bool:
+        """
+        Проверяет, оглушён ли боец в начале его хода.
+        Возвращает True, если боец пропускает ход.
+        """
+        unit = self.get_unit(unit_id)
+
+        if unit is None or not unit.is_alive:
+            return False
+
+        stun = unit.effects.get("stun")
+
+        if stun is None:
+            return False
+
+        stun.duration -= 1
+
+        if stun.duration <= 0:
+            del unit.effects["stun"]
+
+        return True
+
+    def tick_effects(self, unit_id: int) -> list[int]:
+        """
+        Обрабатывает отравление и уменьшает длительность
+        эффектов после обработки хода бойца.
+
+        Возвращает список фактически нанесённого урона.
+        """
+        unit = self.get_unit(unit_id)
+
+        if unit is None or not unit.is_alive:
+            return []
+
+        poison = unit.effects.get("poison")
+        damage_results = []
+
+        if poison is not None:
+            damage = self.apply_damage(unit_id, poison.power)
+            damage_results.append(damage)
+
+            if not unit.is_alive:
+                return damage_results
+
+        for effect_name in list(unit.effects):
+            effect = unit.effects[effect_name]
+
+            # Раундовые баффы тикают после фазы противников, а не после
+            # индивидуального действия союзника, чтобы не терять длительность
+            # из-за порядка выбора бойцов.
+            if effect.round_based:
+                continue
+
+            # Оглушение уменьшается только при пропуске хода.
+            if effect_name == "stun":
+                continue
+
+            effect.duration -= 1
+
+            if effect.duration <= 0:
+                del unit.effects[effect_name]
+
+        return damage_results
+
+    def tick_round_effects(self, side: Side = "player") -> None:
+        """Уменьшает длительность раундовых эффектов после фазы противников."""
+        for unit in self.get_alive_units(side):
+            for key in list(unit.effects):
+                effect = unit.effects[key]
+                if not effect.round_based:
+                    continue
+                effect.duration -= 1
+                if effect.duration <= 0:
+                    del unit.effects[key]
+
+    def _on_unit_defeated(self, unit: BattleUnit) -> None:
+        # В обучении 5 уничтожение Starr Drop завершает оставшуюся волну:
+        # Поко появляется как сюжетное событие, команда полностью лечится.
+        if self.poko_rescue_on_drop and unit.unit_id == self.starr_drop_unit_id:
+            for ally in self.get_alive_units("player"):
+                ally.current_health = ally.max_health
+            for enemy in self.get_alive_units("enemy"):
+                if enemy.unit_id != unit.unit_id:
+                    enemy.current_health = 0
+                    enemy.is_alive = False
+                    enemy.effects.clear()
+        # На уровне 10 победа наступает сразу после гибели босса,
+        # даже если призванные роботы ещё живы.
+        if self.victory_on_boss_death == unit.unit_id:
+            self.is_finished = True
+            self.winner = "player"
+
+    def check_victory(self) -> Side | None:
+        players_alive = self.get_alive_units("player")
+        enemies_alive = self.get_alive_units("enemy")
+
+        if not players_alive:
+            self.is_finished = True
+            self.winner = "enemy"
+        elif not enemies_alive:
+            self.is_finished = True
+            self.winner = "player"
+        elif self.winner is not None:
+            self.is_finished = True
+        else:
+            self.is_finished = False
+
+        return self.winner
+
+    def get_board(self) -> list[list[BattleUnit | None]]:
+        board = [
+            [None for _ in range(5)]
+            for _ in range(5)
+        ]
+
+        for unit in self.units.values():
+            if unit.is_alive:
+                for position in unit.occupied_positions:
+                    row = (position - 1) // 5
+                    column = (position - 1) % 5
+                    board[row][column] = unit
+
+        return board
+    def apply_percent_shield(
+        self,
+        target_id: int,
+        source_id: int,
+        duration: int,
+        reduction_percent: int,
+    ) -> bool:
+        if duration <= 0:
+            raise ValueError("Длительность щита должна быть больше нуля.")
+
+        if not 0 < reduction_percent <= 100:
+            raise ValueError("Процент щита должен быть от 1 до 100.")
+
+        target = self.get_unit(target_id)
+
+        if target is None or not target.is_alive:
+            return False
+
+        effect_key = f"shield:{source_id}"
+        existing = target.effects.get(effect_key)
+
+        if existing is not None:
+            if existing.power != reduction_percent:
+                raise ValueError(
+                    "Один источник не может накладывать щиты "
+                    "с разным процентом снижения урона."
+                )
+
+            existing.duration = duration
+            return True
+
+        target.effects[effect_key] = Effect(
+            name="percent_shield",
+            duration=duration,
+            power=reduction_percent,
+            source_id=source_id,
+        )
+
+        return True	

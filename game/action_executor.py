@@ -1,0 +1,429 @@
+
+from dataclasses import dataclass
+import random
+from typing import Callable, Literal
+
+from game.ai import AIAction
+from game.battle import Battle
+from game.targeting import (
+    AttackType,
+    get_available_targets,
+    resolve_attack_targets,
+)
+from game.turn_manager import TurnManager
+
+
+ActionKind = Literal["attack", "defend", "ability", "defensive", "charge"]
+
+
+@dataclass
+class UnitMovement:
+    unit_id: int
+    from_position: int
+    to_position: int
+
+
+@dataclass
+class ActionResult:
+    unit_id: int
+    kind: ActionKind
+    target_id: int | None = None
+    damage: int = 0
+    shield_applied: bool = False
+    skipped: bool = False
+    battle_finished: bool = False
+    winner: str | None = None
+    affected_target_ids: tuple[int, ...] = ()
+    movements: tuple[UnitMovement, ...] = ()
+
+
+@dataclass
+class ActionCommand:
+    unit_id: int
+    kind: ActionKind
+    target_id: int | None = None
+    attack_type: AttackType = "normal"
+    shield_percent: int | None = None
+    shield_duration: int | None = None
+    ability_id: str | None = None
+
+
+AbilityHandler = Callable[
+    [Battle, int, int | None],
+    ActionResult,
+]
+
+
+class ActionExecutor:
+    def __init__(
+        self,
+        battle: Battle,
+        turn_manager: TurnManager,
+    ):
+        self.battle = battle
+        self.turn_manager = turn_manager
+        self.ability_handlers: dict[str, AbilityHandler] = {}
+        self.defensive_handlers: dict[str, AbilityHandler] = {}
+
+    def register_ability(
+        self,
+        ability_id: str,
+        handler: AbilityHandler,
+    ) -> None:
+        if not ability_id:
+            raise ValueError("Необходимо указать ID способности.")
+
+        if ability_id in self.ability_handlers:
+            raise ValueError("Такая способность уже зарегистрирована.")
+
+        self.ability_handlers[ability_id] = handler
+
+    def register_defensive(self, fighter_name: str, handler: AbilityHandler) -> None:
+        if not fighter_name or fighter_name in self.defensive_handlers:
+            raise ValueError("Защитная способность уже зарегистрирована или не имеет имени.")
+        self.defensive_handlers[fighter_name] = handler
+
+    def execute_ai_action(self, action: AIAction) -> ActionResult:
+        command = ActionCommand(
+            unit_id=action.unit_id,
+            kind=action.kind,
+            target_id=action.target_id,
+            attack_type=action.attack_type or "normal",
+            ability_id=action.ability_id,
+            shield_percent=action.shield_percent,
+            shield_duration=action.shield_duration,
+        )
+
+        return self.execute(command)
+
+    def execute(self, action: ActionCommand) -> ActionResult:
+        if self.battle.is_finished:
+            raise RuntimeError("Бой уже завершён.")
+
+        unit = self.battle.get_unit(action.unit_id)
+
+        if unit is None or not unit.is_alive:
+            raise ValueError("Боец не найден или уже побеждён.")
+
+        if unit.side != self.turn_manager.get_current_side():
+            raise ValueError("Сейчас очередь другой стороны.")
+
+        if self.turn_manager.has_unit_acted(unit.unit_id):
+            raise ValueError("Этот боец уже совершил действие.")
+
+        # Фрэнк не может выполнять другие действия,
+        # пока заряжается его суперспособность.
+        frank_charge_active = any(
+            event.get("kind") == "frank_charge"
+            and event.get("source_id") == unit.unit_id
+            for event in self.battle.delayed_events
+        )
+
+        if frank_charge_active:
+            raise ValueError(
+                "Фрэнк заряжает суперспособность. "
+                "Дождись её автоматического выполнения."
+            )
+
+        if self.turn_manager.try_skip_stunned_unit(unit.unit_id):
+            # Многоходовая обычная атака не продвигается, если боец пропустил
+            # собственный ход из-за оглушения.
+            for event in self.battle.delayed_events:
+                if event.get("source_id") == unit.unit_id and event.get("kind", "").endswith("_basic_charge"):
+                    event["pause_next_tick"] = True
+            self.battle.tick_effects(unit.unit_id)
+            return self._result(
+                unit_id=unit.unit_id,
+                kind=action.kind,
+                skipped=True,
+            )
+
+        if action.kind == "attack":
+            result = self._execute_attack(action)
+
+        elif action.kind == "defend":
+            result = self._execute_defend(action)
+
+        elif action.kind == "ability":
+            result = self._execute_ability(action)
+
+        elif action.kind == "defensive":
+            result = self._execute_defensive(action)
+
+        else:
+            raise ValueError(f"Неизвестное действие: {action.kind}")
+
+        # Сначала засчитываем действие, пока боец ещё жив. Затем тикают
+        # периодические эффекты: яд может победить бойца в конце его хода,
+        # но это не должно отменять уже совершённое действие или ломать фазу.
+        if not self.battle.is_finished:
+            self.turn_manager.complete_action(unit.unit_id)
+        if not self.battle.is_finished:
+            self.battle.tick_effects(unit.unit_id)
+            # Эффект в конце действия может добить последнего бойца,
+            # ожидавшего своей очереди. Не оставляем фазу без доступных действий.
+            self.turn_manager.advance_if_phase_complete()
+
+        result.battle_finished = self.battle.is_finished
+        result.winner = self.battle.winner
+
+        return result
+
+    def _execute_attack(
+        self,
+        action: ActionCommand,
+    ) -> ActionResult:
+        attacker = self.battle.get_unit(action.unit_id)
+
+        # Особые базовые атаки выбирают цель иначе, чем обычные бойцы:
+        # Тик и Динамайк могут выбрать любую цель напрямую, Поко поражает
+        # всю вертикальную линию выбранной цели. Остальные остаются обычными.
+        attack_type = action.attack_type
+        if attack_type == "normal" and attacker.side == "player":
+            if attacker.fighter_name in {"Тик", "Динамайк"}:
+                attack_type = "direct"
+            elif attacker.fighter_name == "Поко":
+                attack_type = "column"
+
+        available_targets = get_available_targets(
+            self.battle,
+            attacker,
+            attack_type=attack_type,
+        )
+
+        if attack_type == "all":
+            selected_target = None
+        else:
+            selected_target = next(
+                (
+                    unit for unit in available_targets
+                    if unit.unit_id == action.target_id
+                ),
+                None,
+            )
+
+            if selected_target is None:
+                raise ValueError(
+                    "Выбранная цель недоступна для атаки."
+                )
+
+        targets = resolve_attack_targets(
+            self.battle,
+            attacker,
+            selected_target,
+            attack_type=attack_type,
+        )
+
+        if not targets:
+            raise ValueError("Нет доступных целей для атаки.")
+
+        # У активного скина обычная атака A заменяется его авторским действием.
+        if attacker.side == "player" and attacker.skin_name != "default":
+            from game.skin_abilities import execute_skin_attack
+            # Передаём именно выбранную игроком цель. targets[0] может быть
+            # другой целью после сортировки/расширения области атаки.
+            skin_result = execute_skin_attack(self.battle, attacker, selected_target)
+            if skin_result is not None:
+                self.battle.charge_super(attacker.unit_id)
+                skin_result.battle_finished = self.battle.is_finished
+                skin_result.winner = self.battle.winner
+                return skin_result
+
+        # Три базовые атаки требуют предварительной зарядки в два полных
+        # раунда. Активные скины выше заменяют эти базовые атаки своими A.
+        charged_specs = {
+            "Динамайк": ("dynamike_basic_charge", 48),
+            "Фрэнк": ("frank_basic_charge", 65),
+            "Тик": ("tick_basic_charge", 19),
+        }
+        if attacker.side == "player" and attacker.fighter_name in charged_specs:
+            event_kind, power = charged_specs[attacker.fighter_name]
+            # Защита от повторного запуска зарядки тем же бойцом.
+            if any(e.get("source_id") == attacker.unit_id and e.get("kind", "").endswith("_basic_charge") for e in self.battle.delayed_events):
+                raise ValueError("Атака уже заряжается. Дождись её завершения.")
+            self.battle.delayed_events.append({
+                "kind": event_kind, "source_id": attacker.unit_id,
+                "target_id": selected_target.unit_id,
+                "side": attacker.side, "remaining_rounds": 2,
+                "total_rounds": 2, "power": power,
+            })
+            return self._result(
+                unit_id=attacker.unit_id, kind="charge",
+                target_id=selected_target.unit_id,
+            )
+
+        total_damage = 0
+        affected_target_ids = []
+        movements = []
+        is_past_robot = (
+            attacker.side == "enemy"
+            and attacker.fighter_name == "Робот из прошлого"
+        )
+        attack_damage = attacker.past_robot_damage if is_past_robot else attacker.attack
+
+        for target in targets:
+            # Помехи Робота из прошлого: один бросок на всю атаку по каждой
+            # защищённой цели. При срабатывании отменяются все попадания этой атаки.
+            interference = target.effects.get("interference") if attacker.side == "player" else None
+            if interference is not None and random.random() < interference.power / 100:
+                continue
+            # «Занавес» Мортиса: один шанс промаха на всю вражескую атаку,
+            # а не отдельный бросок для каждого попадания многократной атаки.
+            dodge = target.effects.get("dodge_chance") if attacker.side == "enemy" else None
+            if dodge is not None and random.random() < dodge.power / 100:
+                continue
+            if attacker.side == "player" and attacker.fighter_name == "Ева":
+                # Обычная атака Евы — три последовательных яйца с разным уроном.
+                # Активный скин «Яблочная Ева» обрабатывается выше отдельно.
+                hit_damages = (24, 18, 14)
+            else:
+                hit_damages = (attack_damage,) * attacker.attack_hits
+
+            for hit_damage in hit_damages:
+                damage = self.battle.apply_attack_damage(
+                    attacker.unit_id, target.unit_id, hit_damage, check_dodge=False,
+                )
+                total_damage += damage
+                if damage > 0 and target.unit_id not in affected_target_ids:
+                    affected_target_ids.append(target.unit_id)
+                if not target.is_alive:
+                    break
+
+        # Робот в мусорке отравляет цель успешной обычной атакой:
+        # 2 хода по 8 урона. Повторное наложение обновляет яд, не складывает его.
+        if attacker.side == "enemy" and attacker.fighter_name == "Робот в мусорке":
+            for target in targets:
+                if target.is_alive and target.unit_id in affected_target_ids:
+                    self.battle.apply_poison(target.unit_id, duration=2, damage=8)
+
+        # Запас возвращается к 10 только после атаки, которая действительно
+        # нанесла урон. Если цель полностью защитилась/уклонилась, заряд остаётся.
+        if is_past_robot and total_damage > 0:
+            # Урон, полученный в ответ на эту атаку (например, отражением),
+            # уже относится к следующему циклу накопления.
+            received_during_attack = max(0, attacker.past_robot_damage - attack_damage)
+            attacker.past_robot_damage = 10 + received_during_attack
+
+        # Мортис после успешной обычной атаки делает шаг к фактически
+        # поражённому противнику. Если клетка занята/за пределами поля — остаётся.
+        if (attacker.side == "player" and attacker.fighter_name == "Мортис"
+                and affected_target_ids):
+            movement = self.battle.move_one_step_toward(attacker.unit_id, affected_target_ids[0])
+            if movement:
+                movements.append(UnitMovement(attacker.unit_id, movement[0], movement[1]))
+
+        self.battle.charge_super(attacker.unit_id)
+
+        return self._result(
+            unit_id=attacker.unit_id,
+            kind="attack",
+            target_id=selected_target.unit_id if selected_target else None,
+            damage=total_damage,
+            affected_target_ids=tuple(affected_target_ids),
+            movements=tuple(movements),
+        )
+
+    def _execute_defend(
+        self,
+        action: ActionCommand,
+    ) -> ActionResult:
+        if action.shield_percent is None:
+            raise ValueError("Не указан процент щита.")
+
+        if action.shield_duration is None:
+            raise ValueError("Не указана длительность щита.")
+
+        actor = self.battle.get_unit(action.unit_id)
+        # По согласованным правилам defend — обычное действие с защитой
+        # самого применяющего бойца, а не передача щита союзнику.
+        if action.target_id not in (None, action.unit_id):
+            raise ValueError("Защитную способность можно применить только к себе.")
+        target_id = action.unit_id
+
+        applied = self.battle.apply_percent_shield(
+            target_id=target_id,
+            source_id=action.unit_id,
+            duration=action.shield_duration,
+            reduction_percent=action.shield_percent,
+        )
+
+        if not applied:
+            raise ValueError("Не удалось наложить щит.")
+
+        return self._result(
+            unit_id=action.unit_id,
+            kind="defend",
+            target_id=target_id,
+            shield_applied=True,
+        )
+
+    def _execute_defensive(self, action: ActionCommand) -> ActionResult:
+        actor = self.battle.get_unit(action.unit_id)
+        handler = self.defensive_handlers.get(actor.fighter_name)
+        if handler is None:
+            raise ValueError("Защитная способность этого бойца не подключена.")
+        result = handler(self.battle, action.unit_id, action.target_id)
+        if result.unit_id != action.unit_id:
+            raise ValueError("Обработчик защитной способности вернул неверный ID бойца.")
+        return result
+
+    def _execute_ability(
+        self,
+        action: ActionCommand,
+    ) -> ActionResult:
+        if not action.ability_id:
+            raise ValueError("Не указан ID способности.")
+
+        handler = self.ability_handlers.get(action.ability_id)
+
+        if handler is None:
+            raise ValueError(
+                f"Обработчик способности не зарегистрирован: "
+                f"{action.ability_id}"
+            )
+
+        unit = self.battle.get_unit(action.unit_id)
+        if "silence" in unit.effects:
+            raise ValueError("Боец не может использовать суперспособность под запретом.")
+        if self.battle.get_team_super_charge() < 100:
+            raise ValueError("Супер ещё не заряжен полностью.")
+
+        result = handler(
+            self.battle,
+            action.unit_id,
+            action.target_id,
+        )
+
+        if result.unit_id != action.unit_id:
+            raise ValueError("Обработчик вернул неверный ID бойца.")
+
+        import random
+        # «Энергосберегающий»: 9% шанс сохранить 20% заряда после супера.
+        saved = any(e.get("id") == "energy_saver" for e in unit.gear_effects) and random.random() < 0.09
+        self.battle.reset_team_super_charge(20 if saved else 0)
+        return result
+
+    def _result(
+        self,
+        unit_id: int,
+        kind: ActionKind,
+        target_id: int | None = None,
+        damage: int = 0,
+        shield_applied: bool = False,
+        skipped: bool = False,
+        affected_target_ids: tuple[int, ...] = (),
+        movements: tuple[UnitMovement, ...] = (),
+    ) -> ActionResult:
+        return ActionResult(
+            unit_id=unit_id,
+            kind=kind,
+            target_id=target_id,
+            damage=damage,
+            shield_applied=shield_applied,
+            skipped=skipped,
+            battle_finished=self.battle.is_finished,
+            winner=self.battle.winner,
+            affected_target_ids=affected_target_ids,
+            movements=movements,
+        )
+
