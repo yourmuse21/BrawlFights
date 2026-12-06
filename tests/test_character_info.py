@@ -11,9 +11,9 @@ def test_player_info_lists_attack_defense_super_and_passive():
 
 def test_past_robot_info_explains_accumulated_damage_and_base_ten():
     lines = ability_lines("Робот из прошлого", 10, enemy=True)
-    passive = next(line for line in lines if line.startswith("Пассивная способность:"))
-    assert "10 базового урона" in passive
-    assert "накопленный урон" in passive
+    attack = next(line for line in lines if line.startswith("Способность A:"))
+    assert "10 базового урона" in attack
+    assert "накопленный урон" in attack
     assert any("Помехи" in line and "30%" in line and "2 ход" in line for line in lines)
 
 
@@ -124,3 +124,11 @@ def test_eve_guard_and_theatre_mortis_skin_descriptions_match_effects():
     attack = next(line for line in mortis if line.startswith("Атака:"))
     assert "вместо неё" in attack
     assert "45 урона" in attack
+
+
+
+def test_trashcan_robot_a_z_and_p_are_visible():
+    lines = ability_lines("Робот в мусорке", 18, enemy=True)
+    assert any(line.startswith("Способность A:") and "яд" in line for line in lines)
+    assert any(line.startswith("Способность Z:") and "щит 25%" in line for line in lines)
+    assert any(line.startswith("Пассивная способность:") and "25 урона" in line for line in lines)
