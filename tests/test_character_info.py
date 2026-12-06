@@ -59,3 +59,38 @@ def test_every_skin_has_attack_and_defense_on_separate_lines():
         assert len(defense_lines) == 1, skin_name
         assert SKIN_ABILITIES[skin_name]["attack_name"] in attack_lines[0]
         assert SKIN_ABILITIES[skin_name]["defense_name"] in defense_lines[0]
+
+
+
+def test_player_attack_description_uses_current_attack_stat():
+    lines = ability_lines("Шелли", 32)
+    attack = next(line for line in lines if line.startswith("Атака:"))
+    assert "32 урона" in attack
+
+
+def test_poco_attack_description_mentions_vertical_column():
+    lines = ability_lines("Поко", 22)
+    attack = next(line for line in lines if line.startswith("Атака:"))
+    assert "22 урона" in attack
+    assert "вертикальной колонке" in attack
+
+
+def test_unsupported_generic_passives_are_not_shown():
+    for fighter in ("Поко", "Пайпер", "Динамайк", "Ева", "Тик"):
+        lines = ability_lines(fighter, 20)
+        assert not any(line.startswith("Пассивная способность:") for line in lines), fighter
+
+
+def test_robot_dog_and_shooter2_specials_are_visible():
+    dog = ability_lines("Робот-собачка", 16, enemy=True)
+    shooter = ability_lines("Робот-стрелок 2", 18, enemy=True)
+    assert any(line.startswith("Способность A:") and "Стальной рывок" in line for line in dog)
+    assert any(line.startswith("Способность Z:") and "Хороший мальчик" in line for line in dog)
+    assert any(line.startswith("Способность A:") and "Выследить" in line for line in shooter)
+    assert any(line.startswith("Способность Z:") and "уязвимость" in line for line in shooter)
+
+
+def test_robot_boxer_two_defense_description_matches_two_turn_duration():
+    lines = ability_lines("Робот-боксёр 2", 12, attack_hits=2, enemy=True)
+    defense = next(line for line in lines if line.startswith("Защита:"))
+    assert "2 хода" in defense
