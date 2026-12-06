@@ -690,3 +690,43 @@ def test_level_8_past_robot_disappears_after_seven_own_actions_and_ends_battle()
     assert not robot.is_alive
     assert session.battle.is_finished
     assert session.battle.winner == "player"
+
+
+    def test_boxer2_block_protects_for_one_full_turn(self):
+        from game.ai import AIAction
+        manager = BattleSessions()
+        session = manager.create(98765, 2, [
+            {"name": "Шелли", "base_health": 285, "base_attack": 32, "level": 1},
+        ])
+        robot = next(u for u in session.battle.get_alive_units("enemy")
+                     if u.fighter_name == "Робот-боксёр 2")
+        player = session.battle.get_alive_units("player")[0]
+
+        def choose_block(_battle, attacker, options):
+            option = next(option for option in options if option.kind == "defend")
+            return AIAction(
+                unit_id=attacker.unit_id,
+                kind="defend",
+                shield_percent=option.shield_percent,
+                shield_duration=option.shield_duration,
+            )
+
+        session.ai.choose_action = choose_block
+        session.turns.current_side = "enemy"
+        manager._run_enemy_phase(session)
+
+        shield_key = f"shield:{robot.unit_id}"
+        shield = robot.effects[shield_key]
+        # Внутренняя длительность 2 учитывает тик в конце хода применения;
+        # после него остаётся ровно один полный ход защиты.
+        self.assertEqual(shield.power, 100)
+        self.assertEqual(shield.duration, 1)
+        before = robot.current_health
+        self.assertEqual(
+            session.battle.apply_attack_damage(player.unit_id, robot.unit_id, 50),
+            0,
+        )
+        self.assertEqual(robot.current_health, before)
+
+        session.battle.tick_effects(robot.unit_id)
+        self.assertNotIn(shield_key, robot.effects)
