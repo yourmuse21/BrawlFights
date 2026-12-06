@@ -476,7 +476,7 @@ class BattleSessions:
 
     def _enemy_special_options(self, battle, enemy):
         if enemy.fighter_name == "Робот-босс":
-            options = [AIOption(kind="attack"), AIOption(kind="ability", ability_id="robot_boss_rockets")]
+            options = [AIOption(kind="ability", ability_id="robot_boss_rockets")]
             if self._boss_summon_positions(battle, enemy):
                 options.append(AIOption(kind="ability", ability_id="robot_boss_summon"))
             return options
