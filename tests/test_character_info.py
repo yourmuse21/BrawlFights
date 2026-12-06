@@ -111,3 +111,16 @@ def test_boss_and_kaiju_show_specials_without_zero_damage_basic_attack():
         assert any(line.startswith("Способность A:") for line in lines)
         assert any(line.startswith("Способность Z:") for line in lines)
         assert any(line.startswith("Пассивная способность:") for line in lines)
+
+
+
+def test_eve_guard_and_theatre_mortis_skin_descriptions_match_effects():
+    eve = ability_lines("Ева", 24)
+    guard = next(line for line in eve if line.startswith("Защитная способность:"))
+    assert "3 раунда" in guard
+    assert "2 хода" in guard
+
+    mortis = ability_lines("Мортис", 34, skin_name="Театральный Мортис")
+    attack = next(line for line in mortis if line.startswith("Атака:"))
+    assert "вместо неё" in attack
+    assert "45 урона" in attack
