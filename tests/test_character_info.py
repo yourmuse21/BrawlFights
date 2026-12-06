@@ -129,6 +129,6 @@ def test_eve_guard_and_theatre_mortis_skin_descriptions_match_effects():
 
 def test_trashcan_robot_a_z_and_p_are_visible():
     lines = ability_lines("Робот в мусорке", 18, enemy=True)
-    assert any(line.startswith("Способность A:") and "яд" in line for line in lines)
+    assert any(line.startswith("Способность A:") and "отравляет" in line for line in lines)
     assert any(line.startswith("Способность Z:") and "щит 25%" in line for line in lines)
     assert any(line.startswith("Пассивная способность:") and "25 урона" in line for line in lines)
