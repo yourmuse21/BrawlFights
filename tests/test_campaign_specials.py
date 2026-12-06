@@ -162,7 +162,8 @@ class CampaignSpecialTests(unittest.TestCase):
         self.assertNotIn("stun", poco.effects)
         self.assertEqual(result.affected_target_ids, (1, 2))
 
-    def test_frank_super_charges_three_rounds_then_hits_target_and_enemy_behind(self):
+    def test_frank_super_randomly_selects_a_column_and_hits_its_frontline(self):
+        from unittest.mock import patch
         from game.abilities import advance_delayed_events
         battle = Battle()
         frank = BattleUnit(1, "Фрэнк", "player", 1, 500, 50)
@@ -170,11 +171,15 @@ class CampaignSpecialTests(unittest.TestCase):
         b = BattleUnit(3, "B", "enemy", 17, 200, 20)
         c = BattleUnit(4, "C", "enemy", 21, 200, 20)
         battle.add_unit(frank); battle.add_unit(a); battle.add_unit(b); battle.add_unit(c)
-        result = create_frank_super(40)(battle, 1, 2)
-        self.assertEqual(result.affected_target_ids, (2,))
+        # Враги занимают две колонки. Выбираем первую; Фрэнк бьёт
+        # переднего врага в ней (C), а затем врага за ним (A).
+        with patch("game.abilities.random.choice", return_value=0):
+            result = create_frank_super(40)(battle, 1, 2)
+        self.assertEqual(result.affected_target_ids, (4,))
         for _ in range(3): advance_delayed_events(battle)
         self.assertEqual(a.current_health, 160)
         self.assertEqual(c.current_health, 160)
+        self.assertEqual(b.current_health, 200)
         self.assertIn("stun", a.effects)
         self.assertIn("stun", c.effects)
         self.assertNotIn("stun", b.effects)
