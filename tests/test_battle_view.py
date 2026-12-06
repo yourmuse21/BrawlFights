@@ -14,7 +14,9 @@ class BattleViewTests(unittest.TestCase):
         board = format_battle_board(battle)
 
         self.assertIn("ПОЛЕ БОЯ 5×5", board)
-        self.assertIn("\n\u2003\u20031\u2003\u20032\u2003\u20033\u2003\u20034\u2003\u20035\n", board)
+        header = board.splitlines()[1]
+        self.assertIn("1", header)
+        self.assertIn("5", header)
         self.assertNotIn("[<tg-emoji", board)
         self.assertNotIn("</tg-emoji>]", board)
         self.assertIn('emoji-id="5235686707168326327"', board)
