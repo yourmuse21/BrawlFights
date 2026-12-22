@@ -1759,7 +1759,7 @@ async def inventory_back_callback(c:CallbackQuery,db_pool):
     for item in equipment:
         rows.append([InlineKeyboardButton(text=f"{item['name']} · {rarity.get(item['rarity'],item['rarity'])}"[:64],callback_data=f"bagitem:{item['player_equipment_id']}")])
     await c.answer()
-    await c.message.edit_text(f"{emoji('inventory', '🎒')} <b>ИНВЕНТАРЬ ЭКИПИРОВКИ</b>\nВыбери предмет:",reply_markup=InlineKeyboardMarkup(inline_keyboard=rows) if rows else None,parse_mode="HTML")
+    await _edit_message(c.message,f"{emoji('inventory', '🎒')} <b>ИНВЕНТАРЬ ЭКИПИРОВКИ</b>\nВыбери предмет:",reply_markup=InlineKeyboardMarkup(inline_keyboard=rows) if rows else None)
 
 
 @router.message(F.text=="Экипировка")
@@ -1814,7 +1814,7 @@ async def equipment_fighter_callback(c:CallbackQuery,db_pool):
         fighter_id=int(c.data.split(":",1)[1])
         text,keyboard=await _equipment_fighter_text(db_pool,c.from_user.id,fighter_id)
         await c.answer()
-        await c.message.edit_text(text,reply_markup=keyboard)
+        await _edit_message(c.message,text,reply_markup=keyboard)
     except (ValueError,RuntimeError) as e:
         await c.answer(str(e),show_alert=True)
 
@@ -1897,7 +1897,7 @@ async def equip_callback(c:CallbackQuery,db_pool):
         await equip_item(db_pool,c.from_user.id,int(item_id),fighter_id)
         text,keyboard=await _equipment_fighter_text(db_pool,c.from_user.id,fighter_id)
         await c.answer("Экипировка надета!")
-        await c.message.edit_text(text,reply_markup=keyboard)
+        await _edit_message(c.message,text,reply_markup=keyboard)
     except (ValueError,RuntimeError) as e:
         await c.answer(str(e),show_alert=True)
 
