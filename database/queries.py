@@ -361,8 +361,11 @@ async def equip_item(pool,user_id,item_id,player_fighter_id):
             if item is None: raise ValueError("Предмет не найден.")
             owned=await c.fetchval("SELECT EXISTS(SELECT 1 FROM player_fighters WHERE player_fighter_id=$1 AND user_id=$2)",player_fighter_id,user_id)
             if not owned: raise ValueError("Боец не принадлежит тебе.")
-            await c.execute("UPDATE player_equipment SET is_equipped=FALSE WHERE user_id=$1 AND fighter_id=$2 AND equipment_type=$3",user_id,player_fighter_id,item["equipment_type"])
-            await c.execute("UPDATE player_equipment SET fighter_id=$2,is_equipped=TRUE WHERE player_equipment_id=$1",item_id,player_fighter_id)
+            # Освобождаем слот и снимаем старую привязку: снятый предмет больше не должен
+            # отображаться как назначенный прежнему бойцу в списке переноса.
+            await c.execute("UPDATE player_equipment SET is_equipped=FALSE,fighter_id=NULL WHERE user_id=$1 AND fighter_id=$2 AND equipment_type=$3 AND is_equipped=TRUE",user_id,player_fighter_id,item["equipment_type"])
+            # Если предмет был надет на другого бойца, его fighter_id переназначается сюда.
+            await c.execute("UPDATE player_equipment SET fighter_id=$2,is_equipped=TRUE WHERE player_equipment_id=$1 AND user_id=$3",item_id,player_fighter_id,user_id)
 
 async def upgrade_equipment(pool,user_id,item_id):
     costs={"common":("rare",250),"rare":("epic",400)}
