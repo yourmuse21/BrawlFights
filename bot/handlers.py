@@ -1859,7 +1859,7 @@ async def equipment_slot_callback(c:CallbackQuery,db_pool):
             if item["fighter_id"]==fighter_id and item["is_equipped"]:
                 label="✅ " + label + " · надето"
                 detail+=" · сейчас надето"
-            elif item["fighter_id"] is not None and item["fighter_id"]!=fighter_id:
+            elif item["is_equipped"] and item["fighter_id"] is not None and item["fighter_id"]!=fighter_id:
                 current=next((f for f in owned if f["player_fighter_id"]==item["fighter_id"]),None)
                 label="Перенести: " + label + (f" · с {current['name']}" if current else "")
                 detail+=f" · сейчас у {current['name']}" if current else " · назначено другому бойцу"
