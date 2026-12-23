@@ -229,12 +229,21 @@ class ActionExecutor:
                 skin_result.winner = self.battle.winner
                 return skin_result
 
+        # Атака Пайпер масштабируется от расстояния до выбранной цели:
+        # 10 урона на первой клетке и +8 за каждую следующую клетку.
+        if attacker.side == "player" and attacker.fighter_name == "Пайпер":
+            distance = abs((attacker.position - 1) // 5 - (selected_target.position - 1) // 5) + abs((attacker.position - 1) % 5 - (selected_target.position - 1) % 5)
+            damage = 10 + max(0, distance - 1) * 8
+            dealt = self.battle.apply_attack_damage(attacker.unit_id, selected_target.unit_id, damage)
+            self.battle.charge_super(attacker.unit_id)
+            return self._result(unit_id=attacker.unit_id, kind="attack", target_id=selected_target.unit_id, damage=dealt, affected_target_ids=(selected_target.unit_id,) if dealt > 0 else ())
+
         # Три базовые атаки требуют предварительной зарядки в два полных
         # раунда. Активные скины выше заменяют эти базовые атаки своими A.
         charged_specs = {
             "Динамайк": ("dynamike_basic_charge", 48),
-            "Фрэнк": ("frank_basic_charge", 65),
-            "Тик": ("tick_basic_charge", 19),
+            "Фрэнк": ("frank_basic_charge", 50),
+            "Тик": ("tick_basic_charge", 14),
         }
         if attacker.side == "player" and attacker.fighter_name in charged_specs:
             event_kind, power = charged_specs[attacker.fighter_name]
@@ -275,7 +284,7 @@ class ActionExecutor:
             if attacker.side == "player" and attacker.fighter_name == "Ева":
                 # Обычная атака Евы — три последовательных яйца с разным уроном.
                 # Активный скин «Яблочная Ева» обрабатывается выше отдельно.
-                hit_damages = (24, 18, 14)
+                hit_damages = (18, 12, 6)
             else:
                 hit_damages = (attack_damage,) * attacker.attack_hits
 
