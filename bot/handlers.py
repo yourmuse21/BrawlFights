@@ -328,7 +328,7 @@ def _battle_grid_keyboard(s, placement=False):
                 if unit is not None and unit.unit_id == selected_id:
                     label, callback = "📍", f"place:{selected_id}"
                 elif row >= 3 and unit is None:
-                    label, callback = "▫️", f"placecell:{selected_id}:{pos}"
+                    label, callback = "ㅤ", f"placecell:{selected_id}:{pos}"
                 elif unit is not None and unit.side == "player":
                     label, callback = _unit_button_emoji(unit), f"place:{unit.unit_id}"
                 elif unit is not None:
@@ -341,7 +341,7 @@ def _battle_grid_keyboard(s, placement=False):
                 elif unit is not None:
                     label, callback = _unit_button_emoji(unit), f"cell:{pos}"
                 elif row >= 3:
-                    label, callback = "▫️", "noop"
+                    label, callback = "ㅤ", "noop"
                 else:
                     label, callback = "ㅤ", "noop"
             elif unit is not None:
@@ -669,7 +669,7 @@ def _battle_text(s):
         if not b.get_alive_units("enemy"):
             lines.append("\nВолна очищена. Нажми «Закончить ход»: новые роботы появляются каждые 4 командных хода.")
     else:
-        lines=[f"{emoji('attack', '⚔️')} <b>УРОВЕНЬ {s.level}</b> · Раунд {s.turns.round_number}", f"Ход: {current_side}", "", format_battle_board(b)]
+        lines=[f"{emoji('attack', '⚔️')} <b>УРОВЕНЬ {s.level}</b> · Раунд {s.turns.round_number}", f"Ход: {current_side}", "", "Поле боя отображается на кнопках ниже."]
     last = s.last_action
     if last:
         actor = b.get_unit(int(last.get("unit_id", 0)))
