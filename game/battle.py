@@ -374,7 +374,7 @@ class Battle:
             # округлил фактический урон до нуля.
             guard = target.effects.get("venom_guard")
             if guard is not None:
-                self.apply_poison(attacker.unit_id, 2, guard.power)
+                self.apply_poison(attacker.unit_id, 3, guard.power)
             reflect = target.effects.get("damage_reflect")
             if reflect is not None:
                 self.apply_damage(attacker.unit_id, reflect.power)
