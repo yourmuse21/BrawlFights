@@ -42,7 +42,7 @@ def targets_keyboard(unit_id, targets):
 def battle_keyboard(pending, enemies):
     rows=[]
     for unit in pending:
-        rows.append([InlineKeyboardButton(text=f"⚔️ {unit.fighter_name} · атаковать",callback_data=f"choose:{unit.unit_id}")])
+        rows.append([InlineKeyboardButton(text=f"{unit.fighter_name} · атаковать",icon_custom_emoji_id=EMOJI_IDS.get("attack"),callback_data=f"choose:{unit.unit_id}")])
     return InlineKeyboardMarkup(inline_keyboard=rows) if rows else None
 
 def shop_keyboard():
