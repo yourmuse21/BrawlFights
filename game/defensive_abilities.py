@@ -97,6 +97,27 @@ def create_defensive_handler(fighter_name):
             target.effects["damage_boost"] = Effect("damage_boost", 3, 15, actor.unit_id, True)
             return _result(unit_id, [target.unit_id], -healed)
 
+        if skin == "Звёздная Шелли":
+            _, target = _ally_target(battle, unit_id, target_id)
+            target.effects["flat_shield"] = Effect(
+                "flat_shield", 2, 23, actor.unit_id, True, max_power=23
+            )
+            return _result(unit_id, [target.unit_id])
+
+        if skin == "Эль Рудо Примо":
+            _, target = _ally_target(battle, unit_id, target_id)
+            target.effects["rudo_counterattack"] = Effect(
+                "rudo_counterattack", 2, 50, actor.unit_id, True
+            )
+            return _result(unit_id, [target.unit_id])
+
+        if skin == "Поко Старр":
+            _, target = _ally_target(battle, unit_id, target_id)
+            target.effects["percent_shield"] = Effect(
+                "percent_shield", 1, 60, actor.unit_id, True
+            )
+            return _result(unit_id, [target.unit_id])
+
         if fighter_name == "Шелли":
             _, target = _ally_target(battle, unit_id, target_id)
             healed = battle.heal(target.unit_id, 25)
