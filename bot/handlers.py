@@ -1972,7 +1972,8 @@ async def _equipment_inventory_item_view(db_pool,user_id,item_id):
     slot="Оружие" if key=="attack" else "Броня"
     rarity={"common":"Обычное","rare":"Редкое","epic":"Эпическое"}
     current=int(stats.get(key,0) or 0)
-    lines=[f"🎒 {item['name']}",f"{slot} · {rarity.get(item['rarity'],item['rarity'])}",f"Характеристика: +{current} {stat_name}"]
+    item_icon = emoji("weapon" if item.get("equipment_type") == "weapon" else "armor", "⚔️" if item.get("equipment_type") == "weapon" else "🛡")
+    lines=[f"{item_icon} {item['name']}",f"{slot} · {rarity.get(item['rarity'],item['rarity'])}",f"Характеристика: +{current} {stat_name}"]
     if item["is_equipped"]:
         owned=await get_owned_fighters(db_pool,user_id)
         fighter=next((f for f in owned if f["player_fighter_id"]==item["fighter_id"]),None)
@@ -1987,7 +1988,7 @@ async def _equipment_inventory_item_view(db_pool,user_id,item_id):
         next_value=int(next_stats.get(key,0) or 0)
         next_rarity=rarity.get(item["next_rarity"],item["next_rarity"])
         cost=250 if item["rarity"]=="common" else 400
-        lines.extend(["",f"Следующая редкость: {next_rarity}",f"После улучшения: +{next_value} {stat_name}",f"Стоимость: {cost} 🪙"])
+        lines.extend(["",f"Следующая редкость: {next_rarity}",f"После улучшения: +{next_value} {stat_name}",f"Стоимость: {cost} {emoji('coins', '🪙')}"])
         keyboard.append([InlineKeyboardButton(text=f"Улучшить за {cost}",icon_custom_emoji_id=EMOJI_IDS.get("coins"),callback_data=f"upgrade:{item_id}")])
     else:
         lines.append("\nМаксимальная редкость достигнута.")
