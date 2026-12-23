@@ -1583,7 +1583,7 @@ async def _shop_category_content(db_pool, user_id, category):
     if category == "fighters":
         fighters = await get_shop_fighters(db_pool, user_id)
         lines = [f"{emoji('target', '🧩')} <b>БОЙЦЫ</b>", f"Баланс: {emoji('gems', '💎')} {player['gems']}", f"Цена: 100 {emoji('gems', '💎')}"]
-        rows = [[InlineKeyboardButton(text=f"{fighter['name']} · 100 💎",
+        rows = [[InlineKeyboardButton(text=f"{fighter['name']} · 100", icon_custom_emoji_id=EMOJI_IDS.get("gems"),
                     callback_data=f"shop:buyfighter:{fighter['fighter_id']}")]
                 for fighter in fighters]
         if not fighters:
@@ -1593,7 +1593,7 @@ async def _shop_category_content(db_pool, user_id, category):
     if category == "skins":
         skins = [skin for skin in await get_skin_catalog(db_pool, user_id) if not skin["is_owned"]]
         lines = [f"{emoji('scroll', '🎨')} <b>СКИНЫ</b>", f"Баланс: {emoji('gems', '💎')} {player['gems']}", f"Цена: 50 {emoji('gems', '💎')}"]
-        rows = [[InlineKeyboardButton(text=f"{skin['fighter_name']} · {skin['name']} · 50 💎",
+        rows = [[InlineKeyboardButton(text=f"{skin['fighter_name']} · {skin['name']} · 50", icon_custom_emoji_id=EMOJI_IDS.get("gems"),
                     callback_data=f"shop:buyskin:{skin['skin_id']}")]
                 for skin in skins]
         if not skins:
@@ -1669,12 +1669,12 @@ async def shop_exchange_direction_callback(c: CallbackQuery, db_pool):
     if direction == "gems":
         amounts = (1, 5, 10)
         title = "Сколько гемов обменять на монеты?"
-        rows = [[InlineKeyboardButton(text=f"{amount} 💎 → {amount * 10} 🪙",
+        rows = [[InlineKeyboardButton(text=f"{amount} → {amount * 10} монет", icon_custom_emoji_id=EMOJI_IDS.get("gems"),
                     callback_data=f"shop:trade:gems:{amount}")] for amount in amounts]
     else:
         amounts = (10, 50, 100)
         title = "Сколько монет обменять на гемы?"
-        rows = [[InlineKeyboardButton(text=f"{amount} 🪙 → {amount // 10} 💎",
+        rows = [[InlineKeyboardButton(text=f"{amount} → {amount // 10} гемов", icon_custom_emoji_id=EMOJI_IDS.get("coins"),
                     callback_data=f"shop:trade:coins:{amount}")] for amount in amounts]
     rows.append([InlineKeyboardButton(text="↩️ К обмену", callback_data="shop:resources")])
     await c.answer()
@@ -2056,8 +2056,8 @@ async def _equipment_fighter_text(db_pool, user_id, fighter_id):
           f"{emoji('armor', '🛡')} Броня: {item_label(defense)}\n\n"
           "Выбери слот, который хочешь заполнить или заменить.")
     keyboard=InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="⚔️ Выбрать оружие",callback_data=f"gear_slot:{fighter_id}:weapon")],
-        [InlineKeyboardButton(text="🛡 Выбрать броню",callback_data=f"gear_slot:{fighter_id}:defense")],
+        [InlineKeyboardButton(text="Выбрать оружие", icon_custom_emoji_id=EMOJI_IDS.get("weapon"),callback_data=f"gear_slot:{fighter_id}:weapon")],
+        [InlineKeyboardButton(text="Выбрать броню", icon_custom_emoji_id=EMOJI_IDS.get("armor"),callback_data=f"gear_slot:{fighter_id}:defense")],
         [InlineKeyboardButton(text="↩️ К списку бойцов",callback_data="gear_back")],
     ])
     return text,keyboard
