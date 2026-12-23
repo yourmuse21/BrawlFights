@@ -285,6 +285,11 @@ class ActionExecutor:
                 # Обычная атака Евы — три последовательных яйца с разным уроном.
                 # Активный скин «Яблочная Ева» обрабатывается выше отдельно.
                 hit_damages = (18, 12, 6)
+            elif attacker.side == "player" and attacker.fighter_name == "Шелли":
+                same_row = (attacker.position - 1) // 5 == (target.position - 1) // 5
+                same_column = (attacker.position - 1) % 5 == (target.position - 1) % 5
+                shelly_damage = attack_damage * 150 // 100 if same_row or same_column else attack_damage
+                hit_damages = (shelly_damage,) * attacker.attack_hits
             else:
                 hit_damages = (attack_damage,) * attacker.attack_hits
 
