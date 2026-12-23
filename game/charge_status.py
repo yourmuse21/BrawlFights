@@ -44,8 +44,10 @@ def get_charge_statuses(battle, unit) -> list[str]:
     # Защитная способность Z скина «Взрывной волшебник Диномайк».
     charge = unit.effects.get("skin_charge_dynamike")
     if charge is not None:
-        # При применении Z первый этап уже считается пройденным.
-        progress = 1 if charge.skip_first_tick or charge.duration >= 2 else 2
+        # Пока эффект существует, зарядка ещё не завершена: при duration=1
+        # следующий тик завершит её и сразу применит защиту. Не показываем 2/2
+        # заранее, чтобы интерфейс не обещал готовую способность до активации.
+        progress = 1
         target = battle.get_unit(int(charge.power)) if charge.power else None
         target_text = f" → {target.fighter_name}" if target is not None else ""
         statuses.append(f"ЗАРЯДКА Z · {progress}/2{target_text}")
