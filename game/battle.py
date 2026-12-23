@@ -377,7 +377,7 @@ class Battle:
                 self.apply_stun(target.unit_id, 1)
             # «Очищение»: 13% шанс снять положительные эффекты цели.
             if target.is_alive and any(e.get("id") == "cleanse" and random.random() < 0.13 for e in attacker.gear_effects):
-                positive = {"percent_shield", "damage_intercept", "damage_vampirism", "damage_reflect", "negative_immunity"}
+                positive = {"percent_shield", "flat_shield", "damage_intercept", "damage_vampirism", "damage_reflect", "negative_immunity"}
                 for key in list(target.effects):
                     if key in positive:
                         target.effects.pop(key, None)
