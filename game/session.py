@@ -816,6 +816,11 @@ class BattleSessions:
             result = s.executor.execute_ai_action(action)
             self._remember_action(s, result)
 
+        # Если все противники были заняты завершившимися зарядками,
+        # закрываем фазу даже без обычного действия ИИ.
+        if enemy_phase_started and not b.is_finished and t.current_side == "enemy":
+            t.advance_if_phase_complete()
+
         if enemy_phase_started and not b.is_finished:
             # При возвращении хода игроку продвигаются только его таймеры.
             b.tick_round_effects("player")
