@@ -298,16 +298,71 @@ async def start_level(c:CallbackQuery,db_pool):
 def _placement_text(s):
     return _battle_text(s) + "\n\nРАССТАНОВКА: твои бойцы должны находиться в рядах 4–5."
 
-def _placement_keyboard(s):
+def _unit_button_emoji(unit):
+    # InlineKeyboardButton принимает обычный Unicode-текст, а не HTML tg-emoji.
+    fallback = {
+        "Шелли": "🔫", "Пайпер": "🎯", "Поко": "🎸", "Мортис": "🦇",
+        "Ева": "🥚", "Фрэнк": "🔨", "Динамайк": "💣", "Тик": "🤖",
+        "Эль Примо": "💪", "Робот-боксёр": "🥊", "Робот-боксёр 2": "🥊",
+        "Робот-стрелок": "🤖", "Робот-стрелок 2": "🤖", "Робот-собачка": "🐶",
+        "Робот-босс": "☠️", "Кайдзю": "🦖", "Робот-пирог": "🥧",
+        "Робот из прошлого": "🦾",
+    }
+    return fallback.get(unit.fighter_name, "👤")
+
+
+def _battle_grid_keyboard(s, placement=False):
     from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
+    cells = {}
+    for unit in s.battle.get_alive_units():
+        for position in unit.occupied_positions:
+            cells[position] = unit
     rows = []
-    for unit in s.battle.get_alive_units("player"):
-        rows.append([InlineKeyboardButton(
-            text=f"📍 {unit.fighter_name} · ряд {(unit.position-1)//5+1}, клетка {(unit.position-1)%5+1}",
-            callback_data=f"place:{unit.unit_id}")])
-    rows.append([InlineKeyboardButton(text="✅ Готово", callback_data="placeconfirm")])
+    selected_id = getattr(s, "selected_placement_unit", None) if placement else None
+    for row in range(5):
+        buttons = []
+        for col in range(5):
+            pos = row * 5 + col + 1
+            unit = cells.get(pos)
+            if placement and selected_id is not None:
+                if unit is not None and unit.unit_id == selected_id:
+                    label, callback = "📍", f"place:{selected_id}"
+                elif row >= 3 and unit is None:
+                    label, callback = "▫️", f"placecell:{selected_id}:{pos}"
+                elif unit is not None:
+                    label, callback = _unit_button_emoji(unit), f"cell:{pos}"
+                else:
+                    label, callback = "ㅤ", "noop"
+            elif placement:
+                if unit is not None and unit.side == "player":
+                    label, callback = _unit_button_emoji(unit), f"place:{unit.unit_id}"
+                elif unit is not None:
+                    label, callback = _unit_button_emoji(unit), f"cell:{pos}"
+                elif row >= 3:
+                    label, callback = "▫️", "noop"
+                else:
+                    label, callback = "ㅤ", "noop"
+            elif unit is not None:
+                label, callback = _unit_button_emoji(unit), f"cell:{pos}"
+            else:
+                label, callback = "ㅤ", "noop"
+            buttons.append(InlineKeyboardButton(text=label, callback_data=callback))
+        rows.append(buttons)
+    if placement:
+        rows.append([InlineKeyboardButton(text="✅ Подтвердить", callback_data="placeconfirm")])
+    else:
+        rows.append([InlineKeyboardButton(text="⏭ Закончить ход", callback_data="endturn")])
+        rows.append([InlineKeyboardButton(text="🏳️ Окончить бой", callback_data="finishbattle")])
     rows.append([InlineKeyboardButton(text="🚪 Отменить бой", callback_data="battlecancel")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def _placement_keyboard(s):
+    return _battle_grid_keyboard(s, placement=True)
+
+
+def _battle_keyboard(s):
+    return _battle_grid_keyboard(s, placement=False)
 
 @router.callback_query(F.data.startswith("place:"))
 async def select_placement_unit(c: CallbackQuery, db_pool):
@@ -488,15 +543,7 @@ async def confirm_placement(c: CallbackQuery, db_pool):
 def _fighters_keyboard(s):
     if not s.placement_complete:
         return _placement_keyboard(s)
-    from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
-    rows = [
-        [InlineKeyboardButton(text=f"⚔️ {u.fighter_name} ({u.current_health}/{u.max_health})", callback_data=f"choose:{u.unit_id}")]
-        for u in s.turns.get_pending_units()
-    ]
-    rows.append([InlineKeyboardButton(text="⏭ Закончить ход", callback_data="endturn")])
-    rows.append([InlineKeyboardButton(text="ℹ️ Инфо о бойцах", callback_data="info")])
-    rows.append([InlineKeyboardButton(text="🚪 Отменить бой", callback_data="battlecancel")])
-    return InlineKeyboardMarkup(inline_keyboard=rows)
+    return _battle_keyboard(s)
 
 
 def _fighter_action_keyboard(s, unit):
@@ -838,7 +885,88 @@ async def _update_battle_screen(message: Message, db_pool, user_id: int, s, extr
     if extra_text:
         text += "\n\n" + extra_text
     text += "\n\nТвой ход:"
-    await _edit_message(message, text, reply_markup=_fighters_keyboard(s))
+    await _edit_message(message, text, reply_markup=_battle_keyboard(s))
+
+
+@router.callback_query(F.data == "noop")
+async def battle_grid_noop(c: CallbackQuery):
+    await c.answer()
+
+
+@router.callback_query(F.data.startswith("cell:"))
+async def battle_grid_cell(c: CallbackQuery, db_pool):
+    s = await _get_or_restore_session(c.from_user.id, db_pool)
+    if not s:
+        return await c.answer("Бой не найден.", show_alert=True)
+    try:
+        position = int(c.data.split(":", 1)[1])
+    except (ValueError, IndexError):
+        return await c.answer("Некорректная клетка.", show_alert=True)
+    unit = s.battle.get_unit_at(position)
+    if unit is None:
+        return await c.answer()
+    if unit.side == "enemy":
+        await c.answer()
+        return await _edit_message(
+            c.message, _info_text(s, unit),
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                [InlineKeyboardButton(text="↩️ Назад к полю", callback_data="battleback")]
+            ]),
+        )
+    pending_ids = {u.unit_id for u in s.turns.get_pending_units()}
+    if unit.unit_id in pending_ids:
+        c.data = f"choose:{unit.unit_id}"
+        return await choose_attacker(c, db_pool)
+    await c.answer()
+    return await _edit_message(
+        c.message, _info_text(s, unit),
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="↩️ Назад к полю", callback_data="battleback")]
+        ]),
+    )
+
+
+@router.callback_query(F.data == "finishbattle")
+async def finish_battle_prompt(c: CallbackQuery, db_pool):
+    s = await _get_or_restore_session(c.from_user.id, db_pool)
+    if s is None:
+        return await c.answer("Активного боя нет.", show_alert=True)
+    if s.battle.is_finished or s.completion_result:
+        return await c.answer("Бой уже завершён.", show_alert=True)
+    markup = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="🏳️ Да, сдаться", callback_data="finishbattle:confirm")],
+        [InlineKeyboardButton(text="↩️ Продолжить бой", callback_data="finishbattle:back")],
+    ])
+    await c.answer()
+    await _edit_message(
+        c.message,
+        "🏳️ <b>ОКОНЧИТЬ БОЙ?</b>\\n\\n"
+        "Если подтвердить, бой немедленно завершится поражением. "
+        "Награды за победу не начисляются. Это действие нельзя отменить.",
+        reply_markup=markup,
+    )
+
+
+@router.callback_query(F.data.startswith("finishbattle:"))
+async def finish_battle_confirm(c: CallbackQuery, db_pool):
+    action = c.data.split(":", 1)[1]
+    s = await _get_or_restore_session(c.from_user.id, db_pool)
+    if s is None:
+        return await c.answer("Активного боя нет.", show_alert=True)
+    if action == "back":
+        await c.answer()
+        return await _edit_message(
+            c.message, _battle_text(s) + "\\n\\nТвой ход:",
+            reply_markup=_fighters_keyboard(s),
+        )
+    if action != "confirm":
+        return await c.answer("Неизвестное действие.", show_alert=True)
+    if s.battle.is_finished or s.completion_result:
+        return await c.answer("Бой уже завершён.", show_alert=True)
+    s.battle.is_finished = True
+    s.battle.winner = "enemy"
+    await c.answer("Поражение")
+    await _resolve_finished_battle(c.message, c.from_user.id, db_pool, s)
 
 
 @router.callback_query(F.data.startswith("choose:"))
@@ -853,7 +981,15 @@ async def choose_attacker(c: CallbackQuery, db_pool):
     if not unit or unit.side != "player" or uid not in [x.unit_id for x in s.turns.get_pending_units()]:
         return await c.answer("Этот боец сейчас не может действовать.", show_alert=True)
     await c.answer()
-    prompt = f"Выбран {unit.fighter_name}. Какое действие выполнить?"
+    approximate_damage = unit.attack + unit.damage_bonus
+    prompt = (
+        f"⚔️ <b>{unit.fighter_name}</b>\\n"
+        f"❤️ Здоровье: {unit.current_health}/{unit.max_health}\\n"
+        f"Урон за попадание: примерно {approximate_damage}\\n"
+        f"Попаданий за атаку: {unit.attack_hits}\\n"
+        f"Примерный суммарный урон: {approximate_damage * unit.attack_hits}\\n\\n"
+        "Выбери действие:"
+    )
     if s.level == 1:
         tutorial_text = await _advance_tutorial(
             db_pool, c.from_user.id, "level1_wait_select", "level1_wait_attack",
