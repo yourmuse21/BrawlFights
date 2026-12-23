@@ -323,7 +323,7 @@ def advance_delayed_events(battle, basic_only=False):
                     else:
                         battle.apply_damage(enemy.unit_id, 55)
                     if enemy.is_alive:
-                        battle.apply_poison(enemy.unit_id, 2, 12)
+                        battle.apply_poison(enemy.unit_id, 3, 12)
                 egg.current_health = 0
                 egg.is_alive = False
 
