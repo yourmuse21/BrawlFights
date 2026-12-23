@@ -47,7 +47,7 @@ def battle_keyboard(pending, enemies):
 
 def shop_keyboard():
     return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="Бойцы", icon_custom_emoji_id=EMOJI_IDS.get("attack"), callback_data="shop:fighters")],
+        [InlineKeyboardButton(text="Бойцы", icon_custom_emoji_id=EMOJI_IDS.get("shelly"), callback_data="shop:fighters")],
         [InlineKeyboardButton(text="Скины", callback_data="shop:skins")],
         [InlineKeyboardButton(text="Ресурсы", icon_custom_emoji_id=EMOJI_IDS.get("gems"), callback_data="shop:resources")],
     ])
