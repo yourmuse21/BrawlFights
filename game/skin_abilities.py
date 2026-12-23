@@ -185,14 +185,10 @@ def execute_skin_attack(battle, actor, selected_target):
             )
 
     elif skin == "Поко Старр":
-        selected_row = (selected_target.position - 1) // 5
         selected_column = (selected_target.position - 1) % 5
         line_targets = [
             target for target in enemies
-            if target.is_alive and (
-                (target.position - 1) // 5 == selected_row
-                or (target.position - 1) % 5 == selected_column
-            )
+            if target.is_alive and (target.position - 1) % 5 == selected_column
         ]
         for target in line_targets:
             hit(target, 20)
