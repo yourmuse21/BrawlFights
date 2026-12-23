@@ -1,5 +1,5 @@
 
-"""Боевые атаки A для девяти авторских скинов BrawlFights."""
+"""Боевые атаки A для авторских скинов BrawlFights."""
 from __future__ import annotations
 
 import random
