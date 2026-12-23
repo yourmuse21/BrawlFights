@@ -1,4 +1,5 @@
 from aiogram.types import ReplyKeyboardMarkup, KeyboardButton, InlineKeyboardMarkup, InlineKeyboardButton
+from interface.premium_emoji import EMOJI_IDS
 
 def main_menu():
     return ReplyKeyboardMarkup(keyboard=[
@@ -46,9 +47,9 @@ def battle_keyboard(pending, enemies):
 
 def shop_keyboard():
     return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="🧩 Бойцы", callback_data="shop:fighters")],
-        [InlineKeyboardButton(text="🎨 Скины", callback_data="shop:skins")],
-        [InlineKeyboardButton(text="💱 Ресурсы", callback_data="shop:resources")],
+        [InlineKeyboardButton(text="Бойцы", icon_custom_emoji_id=EMOJI_IDS.get("attack"), callback_data="shop:fighters")],
+        [InlineKeyboardButton(text="Скины", callback_data="shop:skins")],
+        [InlineKeyboardButton(text="Ресурсы", icon_custom_emoji_id=EMOJI_IDS.get("gems"), callback_data="shop:resources")],
     ])
 
 
@@ -60,8 +61,8 @@ def shop_back_keyboard():
 
 def shop_resources_keyboard():
     return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="💎 → 🪙 1 гем = 10 монет", callback_data="shop:exchange:gems")],
-        [InlineKeyboardButton(text="🪙 → 💎 10 монет = 1 гем", callback_data="shop:exchange:coins")],
-        [InlineKeyboardButton(text="🎁 Starr Drop · 10 💎", callback_data="shop:buy_starr_drop")],
+        [InlineKeyboardButton(text="1 гем = 10 монет", icon_custom_emoji_id=EMOJI_IDS.get("gems"), callback_data="shop:exchange:gems")],
+        [InlineKeyboardButton(text="10 монет = 1 гем", icon_custom_emoji_id=EMOJI_IDS.get("coins"), callback_data="shop:exchange:coins")],
+        [InlineKeyboardButton(text="Starr Drop · 10 гемов", icon_custom_emoji_id=EMOJI_IDS.get("starr_drop"), callback_data="shop:buy_starr_drop")],
         [InlineKeyboardButton(text="↩️ В магазин", callback_data="shop:home")],
     ])
