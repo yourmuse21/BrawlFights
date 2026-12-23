@@ -1988,7 +1988,7 @@ async def _equipment_inventory_item_view(db_pool,user_id,item_id):
         next_rarity=rarity.get(item["next_rarity"],item["next_rarity"])
         cost=250 if item["rarity"]=="common" else 400
         lines.extend(["",f"Следующая редкость: {next_rarity}",f"После улучшения: +{next_value} {stat_name}",f"Стоимость: {cost} 🪙"])
-        keyboard.append([InlineKeyboardButton(text=f"⬆️ Улучшить за {cost} 🪙",callback_data=f"upgrade:{item_id}")])
+        keyboard.append([InlineKeyboardButton(text=f"Улучшить за {cost}",icon_custom_emoji_id=EMOJI_IDS.get("coins"),callback_data=f"upgrade:{item_id}")])
     else:
         lines.append("\nМаксимальная редкость достигнута.")
     keyboard.append([InlineKeyboardButton(text="↩️ Назад в инвентарь",callback_data="bagback")])
