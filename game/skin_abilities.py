@@ -38,7 +38,7 @@ def execute_skin_attack(battle, actor, selected_target):
     """Выполняет A активного скина. None означает обычную базовую атаку."""
     skin = actor.skin_name
 
-    if skin not in SKIN_NAMES.values():
+    if skin not in SKIN_NAMES.values() and skin != "Вампир Эль Примо":
         return None
 
     if selected_target is None or not selected_target.is_alive:
