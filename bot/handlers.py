@@ -613,9 +613,17 @@ def _fighter_action_keyboard(s, unit):
     attack_label = skin_actions.get("attack_name", base_actions.get("attack_name", "Атака"))
     defense_label = skin_actions.get("defense_name", base_actions.get("defense_name", "Защитная способность"))
     skin_suffix = f" · {unit.skin_name}" if unit.skin_name != "default" else ""
-    rows = [[InlineKeyboardButton(text=f"⚔️ A: {attack_label}{skin_suffix}", callback_data=f"attack:{unit.unit_id}")]]
+    rows = [[InlineKeyboardButton(
+        text=f"A: {attack_label}{skin_suffix}",
+        icon_custom_emoji_id=EMOJI_IDS.get("attack"),
+        callback_data=f"attack:{unit.unit_id}",
+    )]]
     if s.level >= 2:
-        rows.append([InlineKeyboardButton(text=f"🛡 Z: {defense_label}{skin_suffix}", callback_data=f"defend:{unit.unit_id}")])
+        rows.append([InlineKeyboardButton(
+            text=f"Z: {defense_label}{skin_suffix}",
+            icon_custom_emoji_id=EMOJI_IDS.get("defense_ability"),
+            callback_data=f"defend:{unit.unit_id}",
+        )])
     if s.level >= 3:
         super_names = {
             "Шелли": "Суперобстрел", "Эль Примо": "Могучий локоть",
@@ -631,7 +639,11 @@ def _fighter_action_keyboard(s, unit):
             "Ева": "eve_super", "Фрэнк": "frank_super", "Тик": "tick_super",
         }.get(unit.fighter_name)
         if super_id and super_id in s.executor.ability_handlers:
-            rows.append([InlineKeyboardButton(text=f"✨ S: {super_names.get(unit.fighter_name, 'Супер')} ({s.battle.get_team_super_charge()}%)", callback_data=f"super:{unit.unit_id}")])
+            rows.append([InlineKeyboardButton(
+                text=f"S: {super_names.get(unit.fighter_name, 'Супер')} ({s.battle.get_team_super_charge()}%)",
+                icon_custom_emoji_id=EMOJI_IDS.get("super"),
+                callback_data=f"super:{unit.unit_id}",
+            )])
     rows.append([InlineKeyboardButton(text="⏭ Закончить ход", callback_data="endturn")])
     rows.append([InlineKeyboardButton(text="ℹ️ Инфо", callback_data="info")])
     rows.append([InlineKeyboardButton(text="↩️ Назад к бойцам", callback_data="battleback")])
