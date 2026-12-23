@@ -727,6 +727,7 @@ def _info_text(s, unit):
         lines.append("ЭФФЕКТЫ:")
         effect_names = {
             "percent_shield": "Снижение входящего урона",
+            "flat_shield": "Поглощающий щит",
             "damage_intercept": "Перенаправление урона на защитника",
             "damage_vampirism": "Вампиризм",
             "venom_guard": "Ядовитая защита",
