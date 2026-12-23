@@ -187,7 +187,7 @@ def create_frank_super(damage: int = 85, stun_duration: int = 2):
             "source_id": unit_id,
             "target_id": target.unit_id,
             "side": actor.side,
-            "remaining_rounds": 3,
+            "remaining_rounds": 2,
             "total_rounds": 3,
             "damage": damage,
             "stun_duration": stun_duration
