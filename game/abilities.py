@@ -119,7 +119,7 @@ def create_poco_super(heal_amount: int = 95):
     return handler
 
 
-def create_mortis_super(damage: int = 50):
+def create_mortis_super(damage: int = 40):
     def handler(battle, unit_id, target_id):
         actor = battle.get_unit(unit_id); enemies = _enemies(battle, actor)
         target = next((u for u in enemies if u.unit_id == target_id), None) if target_id is not None else (random.choice(enemies) if enemies else None)
@@ -156,7 +156,7 @@ def create_eve_super():
 
 
 
-def create_frank_super(damage: int = 105, stun_duration: int = 2):
+def create_frank_super(damage: int = 85, stun_duration: int = 2):
     def handler(battle, unit_id, target_id):
         actor = battle.get_unit(unit_id)
         enemies = _enemies(battle, actor)
@@ -221,7 +221,7 @@ def create_tick_super():
             "remaining_rounds": 1,
             "total_rounds": 2,
             "skip_first_tick": True,
-            "damage": 75
+            "damage": 65
         })
 
         return _result(unit_id, head_id, 0, [head_id])
@@ -290,7 +290,7 @@ def advance_delayed_events(battle, basic_only=False):
 
         elif kind == "frank_basic_charge":
             if target is not None and target.is_alive and target.side == enemy_side:
-                dealt = battle.apply_attack_damage(source.unit_id, target.unit_id, 65)
+                dealt = battle.apply_attack_damage(source.unit_id, target.unit_id, 50)
                 total += dealt
                 if dealt > 0:
                     affected.append(target.unit_id)
@@ -302,7 +302,7 @@ def advance_delayed_events(battle, basic_only=False):
                 for _ in range(3):
                     if not target.is_alive:
                         break
-                    dealt = battle.apply_attack_damage(source.unit_id, target.unit_id, 19)
+                    dealt = battle.apply_attack_damage(source.unit_id, target.unit_id, 14)
                     total += dealt
                     if dealt > 0 and target.unit_id not in affected:
                         affected.append(target.unit_id)
@@ -447,7 +447,7 @@ def register_core_abilities(executor, damage_values=None):
     executor.register_ability("el_primo_super", create_el_primo_super(int(values.get("el_primo_super",55))))
     executor.register_ability("poco_super", create_poco_super(int(values.get("poco_heal_amount",95))))
     executor.register_ability("dynamike_super", create_dynamike_super())
-    executor.register_ability("mortis_super", create_mortis_super(int(values.get("mortis_super",50))))
+    executor.register_ability("mortis_super", create_mortis_super(int(values.get("mortis_super",40))))
     executor.register_ability("eve_super", create_eve_super())
-    executor.register_ability("frank_super", create_frank_super(int(values.get("frank_super",105)),int(values.get("frank_stun_duration",2))))
+    executor.register_ability("frank_super", create_frank_super(int(values.get("frank_super",85)),int(values.get("frank_stun_duration",2))))
     executor.register_ability("tick_super", create_tick_super())
