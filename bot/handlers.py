@@ -609,13 +609,24 @@ def _info_keyboard(s):
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
+def _unit_position_label(unit):
+    """Координаты верхней левой клетки бойца в поле 5×5."""
+    positions = sorted(getattr(unit, "occupied_positions", ()) or ())
+    if not positions:
+        return ""
+    position = int(positions[0])
+    row = (position - 1) // 5 + 1
+    column = (position - 1) % 5 + 1
+    return f" ({row} р./{column} кл.)"
+
+
 def _info_text(s, unit):
     from game.character_info import ability_lines
     from game.charge_status import get_charge_statuses
     side_icon = emoji("health", "❤️")
     portrait = fighter_emoji(unit.fighter_name, "👤", unit.skin_name)
     lines = [
-        f"{portrait} <b>{unit.fighter_name}</b>",
+        f"{portrait} <b>{unit.fighter_name}</b>{_unit_position_label(unit)}",
         f"{'🟦' if unit.side == 'player' else '🔴'} {'Твоя команда' if unit.side == 'player' else 'Противники'}",
         f"{side_icon} {unit.current_health}/{unit.max_health}",
     ]
@@ -927,7 +938,7 @@ async def battle_grid_cell(c: CallbackQuery, db_pool):
         await c.answer()
         approximate_damage = unit.attack + unit.damage_bonus
         prompt = (
-            f"⚔️ <b>{unit.fighter_name}</b>\n"
+            f"{fighter_emoji(unit.fighter_name, '⚔️', unit.skin_name)} <b>{unit.fighter_name}</b>{_unit_position_label(unit)}\n"
             f"❤️ Здоровье: {unit.current_health}/{unit.max_health}\n"
             f"Урон за попадание: примерно {approximate_damage}\n"
             f"Попаданий за атаку: {unit.attack_hits}\n"
@@ -1022,7 +1033,7 @@ async def choose_attacker(c: CallbackQuery, db_pool):
     await c.answer()
     approximate_damage = unit.attack + unit.damage_bonus
     prompt = (
-        f"⚔️ <b>{unit.fighter_name}</b>\n"
+        f"{fighter_emoji(unit.fighter_name, '⚔️', unit.skin_name)} <b>{unit.fighter_name}</b>{_unit_position_label(unit)}\n"
         f"❤️ Здоровье: {unit.current_health}/{unit.max_health}\n"
         f"Урон за попадание: примерно {approximate_damage}\n"
         f"Попаданий за атаку: {unit.attack_hits}\n"
