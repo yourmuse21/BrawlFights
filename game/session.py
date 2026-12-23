@@ -318,7 +318,8 @@ class BattleSessions:
                 "occupied_positions": list(u.occupied_positions),
                 "effects": {name: {"name": e.name, "duration": e.duration,
                     "power": e.power, "source_id": e.source_id,
-                    "round_based": e.round_based, "skip_first_tick": e.skip_first_tick}
+                    "round_based": e.round_based, "skip_first_tick": e.skip_first_tick,
+                    "max_power": e.max_power}
                     for name, e in u.effects.items()}
             } for u in b.units.values()],
             "tutorial": b.tutorial,
