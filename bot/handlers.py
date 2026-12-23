@@ -1246,7 +1246,9 @@ async def select_defensive(c: CallbackQuery, db_pool):
     unit = s.battle.get_unit(uid)
     if unit is None or uid not in [x.unit_id for x in s.turns.get_pending_units()]:
         return await c.answer("Этот боец уже не может действовать.", show_alert=True)
-    if unit.skin_name == "Яблочная Ева":
+    if unit.skin_name == "Яблочная Ева" or (
+        unit.fighter_name == "Поко" and unit.skin_name in (None, "", "default")
+    ):
         try:
             _, s = sessions.use_defensive(c.from_user.id, uid)
         except (ValueError, RuntimeError) as exc:
