@@ -650,7 +650,7 @@ class BattleSessions:
                         "damage": 0, "affected_target_ids": [], "skipped": True, "shield_applied": False}
             b._apply_effect(target.unit_id, Effect(
                 name="damage_taken_up", duration=2, power=25,
-                source_id=enemy.unit_id, round_based=True, skip_first_tick=True,
+                source_id=enemy.unit_id, round_based=True,
             ))
             return {"unit_id": enemy.unit_id, "kind": "ability", "target_id": target.unit_id,
                     "damage": 0, "affected_target_ids": [target.unit_id],
