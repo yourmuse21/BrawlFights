@@ -14,6 +14,7 @@ class Effect:
     source_id: int | None = None
     round_based: bool = False
     skip_first_tick: bool = False
+    max_power: int | None = None
 
     def __post_init__(self):
         if not isinstance(self.name, str) or not self.name.strip():
@@ -259,6 +260,17 @@ class Battle:
                 actual_damage * (100 - shield.power)
             ) // 100
 
+        # Поглощающий щит принимает урон после процентного снижения.
+        # Его power — оставшаяся прочность; max_power нужен для отображения.
+        for key, shield in list(target.effects.items()):
+            if shield.name != "flat_shield" or actual_damage <= 0:
+                continue
+            absorbed = min(actual_damage, shield.power)
+            shield.power -= absorbed
+            actual_damage -= absorbed
+            if shield.power <= 0:
+                target.effects.pop(key, None)
+
         # Эль Примо принимает указанную долю урона вместо защищаемого союзника.
         intercept = target.effects.get("damage_intercept")
         if intercept is not None and intercept.source_id is not None and actual_damage > 0:
@@ -307,7 +319,10 @@ class Battle:
         self.check_victory()
         return actual_damage
 
-    def apply_attack_damage(self, attacker_id: int, target_id: int, base_damage: int, *, check_dodge: bool = True) -> int:
+    def apply_attack_damage(
+        self, attacker_id: int, target_id: int, base_damage: int, *,
+        check_dodge: bool = True, _allow_rudo_counterattack: bool = True,
+    ) -> int:
         """Наносит прямой урон с учётом ярости, эффектов и экипировки."""
         if base_damage < 0:
             raise ValueError("Урон не может быть отрицательным.")
@@ -375,6 +390,26 @@ class Battle:
             guard = target.effects.get("venom_guard")
             if guard is not None:
                 self.apply_poison(attacker.unit_id, 3, guard.power)
+            # Эль Рудо Примо контратакует один раз за действие атакующего,
+            # даже если действие состоит из нескольких отдельных попаданий.
+            rudo = target.effects.get("rudo_counterattack") if _allow_rudo_counterattack else None
+            if rudo is not None and rudo.source_id is not None:
+                protector = self.get_unit(rudo.source_id)
+                marker_key = f"rudo_countered_by_{rudo.source_id}"
+                if (
+                    protector is not None and protector.is_alive
+                    and protector.side != attacker.side
+                    and marker_key not in attacker.effects
+                ):
+                    attacker.effects[marker_key] = Effect(
+                        "rudo_countered", 1, 0, protector.unit_id, True
+                    )
+                    self.apply_attack_damage(
+                        protector.unit_id, attacker.unit_id,
+                        protector.attack * rudo.power // 100,
+                        check_dodge=False,
+                        _allow_rudo_counterattack=False,
+                    )
             reflect = target.effects.get("damage_reflect")
             if reflect is not None:
                 self.apply_damage(attacker.unit_id, reflect.power)
