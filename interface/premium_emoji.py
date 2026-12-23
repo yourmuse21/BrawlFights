@@ -77,6 +77,7 @@ FIGHTER_EMOJI = {
     "Робот-собачка": "robot_dog", "Робот-босс": "robot_boss",
     "Кайдзю": "kaiju", "Робот-пирог": "robot_pie",
     "Робот из прошлого": "robot_past",
+    "Старр Дроп": "starr_drop",
 }
 
 SKIN_EMOJI = {
