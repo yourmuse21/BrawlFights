@@ -2248,7 +2248,7 @@ async def campaign_drop_callback(c:CallbackQuery,db_pool):
     await c.answer("Открываю Starr Drop…")
     try:
         reward=await open_campaign_starr_drop(db_pool,c.from_user.id,drop_id)
-        await c.message.answer(_starr_drop_reward_text(reward),reply_markup=main_menu())
+        await c.message.answer(_starr_drop_reward_text(reward),reply_markup=main_menu(),parse_mode="HTML")
     except Exception:
         logger.exception("Не удалось открыть кампанийный Starr Drop: user_id=%s drop_id=%s", c.from_user.id, drop_id)
         if c.message:
