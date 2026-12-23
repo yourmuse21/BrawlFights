@@ -256,8 +256,8 @@ def advance_delayed_events(battle, basic_only=False, side=None):
             continue
 
         source = battle.get_unit(event.get("source_id"))
-        side = event.get("side", "player")
-        enemy_side = "enemy" if side == "player" else "player"
+        event_side = event.get("side", "player")
+        enemy_side = "enemy" if event_side == "player" else "player"
 
         # Заряжаемые атаки прерываются, если их владелец побеждён.
         if (
