@@ -753,7 +753,7 @@ def _battle_text(s):
                 if label:
                     statuses.append(label)
             status = " · " + " · ".join(statuses) if statuses else ""
-            lines.append(f"{fighter_emoji(u.fighter_name, '👤', u.skin_name)} <b>{u.fighter_name}</b> · {emoji('health', '❤️')} {u.current_health}/{u.max_health}{status}")
+            lines.append(f"{fighter_emoji(u.fighter_name, '👤', u.skin_name)} <b>{u.fighter_name}</b>{_unit_position_label(u)} · {emoji('health', '❤️')} {u.current_health}/{u.max_health}{status}")
     return "\n".join(lines)
 
 async def _get_or_restore_session(user_id, db_pool):
