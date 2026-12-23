@@ -228,19 +228,19 @@ def create_tick_super():
 
     return handler
 
-def advance_delayed_events(battle, basic_only=False):
-    """Продвигает таймеры; basic_only обрабатывает только заряжаемые базовые атаки."""
+def advance_delayed_events(battle, basic_only=False, side=None):
+    """Продвигает только таймеры указанной стороны; basic_only — только базовые зарядки."""
     remaining = []
     resolved = []
 
     for event in battle.delayed_events:
         is_basic = event.get("kind", "").endswith("_basic_charge")
 
-        if basic_only and not is_basic:
+        if side is not None and event.get("side", "player") != side:
             remaining.append(event)
             continue
 
-        if event.pop("skip_first_tick", False):
+        if basic_only and not is_basic:
             remaining.append(event)
             continue
 
