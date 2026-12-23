@@ -19,6 +19,9 @@ SKIN_NAMES = {
     "Ева": "Яблочная Ева",
     "Фрэнк": "Пляжный Фрэнк",
     "Тик": "Яичный Тик",
+    "Шелли_звёздная": "Звёздная Шелли",
+    "Эль Примо_рудо": "Эль Рудо Примо",
+    "Поко_старр": "Поко Старр",
 }
 
 
@@ -156,6 +159,47 @@ def execute_skin_attack(battle, actor, selected_target):
                     source_id=actor.unit_id,
                 ),
             )
+
+    elif skin == "Звёздная Шелли":
+        nearest = min(
+            enemies,
+            key=lambda unit: (
+                abs((unit.position - 1) // 5 - (actor.position - 1) // 5)
+                + abs((unit.position - 1) % 5 - (actor.position - 1) % 5),
+                unit.position,
+            ),
+            default=selected_target,
+        )
+        hit(nearest, 32)
+        if random.random() < 0.15:
+            for target in list(enemies):
+                if target.unit_id != nearest.unit_id and target.is_alive:
+                    hit(target, 16)
+
+    elif skin == "Эль Рудо Примо":
+        hit(selected_target, 25)
+        if selected_target.is_alive:
+            battle._apply_effect(
+                selected_target.unit_id,
+                Effect("weakness", 2, 25, actor.unit_id, True),
+            )
+
+    elif skin == "Поко Старр":
+        selected_row = (selected_target.position - 1) // 5
+        selected_column = (selected_target.position - 1) % 5
+        line_targets = [
+            target for target in enemies
+            if target.is_alive and (
+                (target.position - 1) // 5 == selected_row
+                or (target.position - 1) % 5 == selected_column
+            )
+        ]
+        for target in line_targets:
+            hit(target, 20)
+        allies = battle.get_alive_units(actor.side)
+        if allies and line_targets:
+            weakest = min(allies, key=lambda unit: (unit.current_health, unit.position))
+            battle.heal(weakest.unit_id, 8 * len(line_targets))
 
     return _result(
         actor,
