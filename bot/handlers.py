@@ -329,6 +329,8 @@ def _battle_grid_keyboard(s, placement=False):
                     label, callback = "📍", f"place:{selected_id}"
                 elif row >= 3 and unit is None:
                     label, callback = "▫️", f"placecell:{selected_id}:{pos}"
+                elif unit is not None and unit.side == "player":
+                    label, callback = _unit_button_emoji(unit), f"place:{unit.unit_id}"
                 elif unit is not None:
                     label, callback = _unit_button_emoji(unit), f"cell:{pos}"
                 else:
