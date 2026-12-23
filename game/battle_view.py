@@ -22,7 +22,15 @@ def format_battle_board(battle: Battle) -> str:
             portrait = _unit_emoji(unit)
             marker = f"{prefix}{index}"
             skin = f" · {unit.skin_name}" if side == "player" and unit.skin_name != "default" else ""
-            legend.append(f"{marker} — {portrait} {unit.fighter_name}{skin}")
+            shield_parts = []
+            for effect in unit.effects.values():
+                if effect.name == "flat_shield" and effect.power > 0:
+                    maximum = effect.max_power if effect.max_power is not None else effect.power
+                    shield_parts.append(f"{emoji('shield', '🛡️')}({effect.power}/{maximum})")
+                elif effect.name == "percent_shield":
+                    shield_parts.append(f"{emoji('shield', '🛡️')} −{effect.power}%")
+            shield_text = f" · {' '.join(shield_parts)}" if shield_parts else ""
+            legend.append(f"{marker} — {portrait} {unit.fighter_name}{skin}{shield_text}")
             for cell in unit.occupied_positions:
                 if cell in cells:
                     raise ValueError(f"Клетка {cell} занята несколькими сущностями.")
