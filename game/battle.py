@@ -308,7 +308,7 @@ class Battle:
         return actual_damage
 
     def apply_attack_damage(self, attacker_id: int, target_id: int, base_damage: int, *, check_dodge: bool = True) -> int:
-        """Наносит прямой урон с учётом ярости, пассивки Шелли и оружия."""
+        """Наносит прямой урон с учётом ярости, эффектов и экипировки."""
         if base_damage < 0:
             raise ValueError("Урон не может быть отрицательным.")
         attacker = self.get_unit(attacker_id)
@@ -330,6 +330,9 @@ class Battle:
         boost = attacker.effects.get("damage_boost")
         if boost is not None:
             damage = damage * (100 + boost.power) // 100
+        next_attack_boost = attacker.effects.pop("next_attack_damage_boost", None)
+        if next_attack_boost is not None:
+            damage = damage * (100 + next_attack_boost.power) // 100
 
         # Эффект «Усилитель»: +15% урона при здоровье ниже половины.
         if any(e.get("id") == "amplifier" for e in attacker.gear_effects) and attacker.current_health * 2 < attacker.max_health:
@@ -337,19 +340,6 @@ class Battle:
         # Критический удар: 10% шанс усилить попадание на 30%.
         if any(e.get("id") == "critical_hit" and random.random() < 0.10 for e in attacker.gear_effects):
             damage = damage * 130 // 100
-
-        # Пассивка Шелли: +50% урона по противнику на той же горизонтали
-        # или вертикали. Применяется ко всем прямым попаданиям, включая
-        # её суперспособность, поскольку способности используют этот метод.
-        if (
-            attacker.side == "player"
-            and attacker.fighter_name == "Шелли"
-            and target.side == "enemy"
-        ):
-            same_row = (attacker.position - 1) // 5 == (target.position - 1) // 5
-            same_column = (attacker.position - 1) % 5 == (target.position - 1) % 5
-            if same_row or same_column:
-                damage = damage * 150 // 100
 
         # Вероятностное уклонение от защитных способностей и экипировки.
         dodge = target.effects.get("dodge_chance")
