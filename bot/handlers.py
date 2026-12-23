@@ -82,13 +82,29 @@ async def test_max_progress_command(message: Message, db_pool):
                         """,
                         user_id, currency, test_balance,
                     )
+                await conn.execute(
+                    """
+                    INSERT INTO player_skins(user_id, skin_id)
+                    SELECT $1, s.skin_id
+                    FROM skins s
+                    JOIN fighters f ON f.fighter_id = s.fighter_id
+                    WHERE (f.name, s.name) IN (
+                        ('Шелли', 'Звёздная Шелли'),
+                        ('Эль Примо', 'Эль Рудо Примо'),
+                        ('Поко', 'Поко Старр')
+                    )
+                    ON CONFLICT (user_id, skin_id) DO NOTHING
+                    """,
+                    user_id,
+                )
 
         await message.answer(
             "Тестовый прогресс активирован!\n"
             f"🪙 Монеты: {balances['coins']}\n"
             f"💎 Гемы: {balances['gems']}\n"
-            "🔓 Кампания: открыты все 25 уровней.\n\n"
-            "Бойцы, скины и экипировка автоматически не выдавались."
+            "🔓 Кампания: открыты все 25 уровней.\n"
+            "🌟 Тестовые PvP-скины Звёздная Шелли, Эль Рудо Примо и Поко Старр добавлены в коллекцию.\n\n"
+            "Бойцы и экипировка автоматически не выдавались."
         )
     except Exception:
         logger.exception("Не удалось выполнить /testmax для тестового аккаунта")
