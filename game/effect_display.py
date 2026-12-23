@@ -11,6 +11,7 @@ def format_effect_status(effect) -> str | None:
         "damage_boost": ("damage_boost", "⚔️"), "weakness": ("damage_reduction", "🔻"),
         "dodge_chance": ("dodge", "💨"), "interference": ("dodge", "⚡"),
         "damage_taken_up": ("vulnerability", "🎯"), "percent_shield": ("shield", "🛡"),
+        "flat_shield": ("shield", "🛡"),
         "poison": ("poison", "☠️"), "stun": ("stun", "💫"),
         "damage_intercept": ("damage_intercept", "🛡"), "damage_vampirism": ("vampirism", "❤️"),
         "venom_guard": ("venom_shield", "🛡"), "damage_reflect": ("reflect", "↩️"),
@@ -19,5 +20,9 @@ def format_effect_status(effect) -> str | None:
     if name not in icons: return None
     key, fallback = icons[name]
     details = {"damage_boost":f"+{power}%", "weakness":f"−{power}%", "dodge_chance":f"{power}%", "interference":f"{power}%", "damage_taken_up":f"+{power}%", "percent_shield":f"−{power}%", "poison":f"({power})", "damage_intercept":f"{power}%", "damage_vampirism":f"{power}%", "damage_reflect":f"{power}"}
-    detail = details.get(name, "")
+    if name == "flat_shield":
+        maximum = effect.max_power if effect.max_power is not None else power
+        detail = f"({power}/{maximum})"
+    else:
+        detail = details.get(name, "")
     return f"{emoji(key, fallback)}{(' ' + detail) if detail else ''} · {_duration(effect)}"
