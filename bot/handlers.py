@@ -44,6 +44,56 @@ async def give_currency_command(message: Message, db_pool):
         logger.exception("Не удалось выполнить /give для тестового аккаунта")
         await message.answer("Не удалось начислить валюту. Проверь журнал запуска.")
 
+@router.message(Command("testmax"))
+async def test_max_progress_command(message: Message, db_pool):
+    """Выдаёт тестовый баланс и открывает кампанию только тестовому администратору."""
+    if message.from_user.id != _TEST_ADMIN_ID:
+        return await message.answer("Эта команда недоступна.")
+
+    user_id = message.from_user.id
+    player = await get_player(db_pool, user_id)
+    if player is None:
+        return await message.answer("Сначала зарегистрируйся через /start.")
+
+    # Значение ниже максимума PostgreSQL INTEGER; повторный вызов не суммирует баланс.
+    test_balance = 1_000_000_000
+    try:
+        async with db_pool.acquire() as conn:
+            async with conn.transaction():
+                balances = await conn.fetchrow(
+                    """
+                    UPDATE players
+                    SET coins = $2, gems = $2, campaign_level = 26, updated_at = NOW()
+                    WHERE user_id = $1
+                    RETURNING coins, gems, campaign_level
+                    """,
+                    user_id, test_balance,
+                )
+                if balances is None:
+                    return await message.answer("Профиль не найден. Отправь /start.")
+
+                for currency in ("coins", "gems"):
+                    await conn.execute(
+                        """
+                        INSERT INTO currency_transactions
+                            (user_id, currency, operation, amount, balance_after, reason)
+                        VALUES ($1, $2, 'credit', $3, $3, 'Тестовая команда /testmax')
+                        """,
+                        user_id, currency, test_balance,
+                    )
+
+        await message.answer(
+            "Тестовый прогресс активирован!\n"
+            f"🪙 Монеты: {balances['coins']}\n"
+            f"💎 Гемы: {balances['gems']}\n"
+            "🔓 Кампания: открыты все 25 уровней.\n\n"
+            "Бойцы, скины и экипировка автоматически не выдавались."
+        )
+    except Exception:
+        logger.exception("Не удалось выполнить /testmax для тестового аккаунта")
+        await message.answer("Не удалось включить тестовый прогресс. Проверь журнал запуска.")
+
+
 async def _transition_tutorial_step(db_pool, user_id: int, expected: str, next_step: str):
     """Однократный переход шага обучения, если он всё ещё ожидается."""
     return await transition_tutorial_step(
