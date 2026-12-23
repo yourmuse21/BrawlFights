@@ -112,8 +112,8 @@ def create_defensive_handler(fighter_name):
 
         if fighter_name == "Динамайк":
             _, target = _ally_target(battle, unit_id, target_id)
-            damage_total = battle.apply_damage(actor.unit_id, 30)
-            affected = [actor.unit_id]
+            damage_total = battle.apply_damage(target.unit_id, 30)
+            affected = [target.unit_id]
             for enemy in list(enemies):
                 damage_total += battle.apply_damage(enemy.unit_id, 25)
                 affected.append(enemy.unit_id)
