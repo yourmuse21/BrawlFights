@@ -3,6 +3,7 @@ import logging
 from aiogram.filters import CommandStart, Command
 from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton
 from aiogram.exceptions import TelegramBadRequest
+from html import escape
 from database.queries import (register_player,get_player,get_tutorial_progress,set_tutorial_step,
     complete_tutorial,get_owned_fighters,get_campaign_progress,complete_campaign_level,
     purchase_fighter,InsufficientFundsError,get_team,set_team_slot,clear_team_slot,get_equipment,equip_item,upgrade_equipment,record_campaign_win,get_daily_stats,get_pending_campaign_starr_drops,get_pending_daily_starr_drops,open_campaign_starr_drop,get_team_battle_stats,get_skin_catalog,get_fighter_skin_options,purchase_skin,set_active_skin,save_active_battle,load_active_battle,delete_active_battle,get_inventory,reset_player_progress,grant_lucky_starr_drop,add_currency,get_shop_fighters,exchange_currency,purchase_starr_drop)
@@ -2196,23 +2197,23 @@ async def rewards_screen(message:Message,db_pool):
 
 def _starr_drop_reward_text(reward):
     if reward["type"]=="fighter":
-        return f"🎉 Новый боец: {reward['name']}!"
+        return f"🎉 Новый боец: {escape(str(reward['name']))}!"
     if reward["type"]=="equipment":
         rarity_names={"common":"обычная","rare":"редкая","epic":"эпическая"}
-        rarity=rarity_names.get(reward["rarity"],reward["rarity"])
+        rarity=escape(str(rarity_names.get(reward["rarity"],reward["rarity"])))
         effect = reward.get("effect")
-        effect_text = f"\nЭффект: {effect['name']}" if isinstance(effect, dict) and effect.get("name") else ""
+        effect_text = f"\nЭффект: {escape(str(effect['name']))}" if isinstance(effect, dict) and effect.get("name") else ""
         equipment_icon = emoji(
             "weapon" if reward.get("equipment_type") == "weapon" else "armor",
             "⚔️" if reward.get("equipment_type") == "weapon" else "🛡",
         )
-        return f"{equipment_icon} Новая экипировка: {reward['name']} — {rarity}!{effect_text}\nОткрой раздел «Экипировка», чтобы назначить предмет бойцу."
+        return f"{equipment_icon} <b>Новая экипировка: {escape(str(reward['name']))} — {rarity}!</b>{effect_text}\nОткрой раздел «Экипировка», чтобы назначить предмет бойцу."
     if reward["type"] == "coins":
         return f"🎉 Ты получил {reward['amount']} монет!"
     if reward["type"] == "gems":
         return f"🎉 Ты получил {reward['amount']} гемов!"
     if reward["type"] == "skin":
-        return f"🎉 Новый скин: {reward['name']} для бойца {reward['fighter_name']}!"
+        return f"🎉 Новый скин: {escape(str(reward['name']))} для бойца {escape(str(reward['fighter_name']))}!"
     return "🎉 Награда получена!"
 
 
@@ -2228,7 +2229,7 @@ async def daily_drop_callback(c:CallbackQuery,db_pool):
     await c.answer("Открываю Starr Drop…")
     try:
         reward=await open_campaign_starr_drop(db_pool,c.from_user.id,drop_id)
-        await c.message.answer(_starr_drop_reward_text(reward),reply_markup=main_menu())
+        await c.message.answer(_starr_drop_reward_text(reward),reply_markup=main_menu(),parse_mode="HTML")
     except Exception:
         logger.exception("Не удалось открыть ежедневный Starr Drop: user_id=%s drop_id=%s", c.from_user.id, drop_id)
         if c.message:
