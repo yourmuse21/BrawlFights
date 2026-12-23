@@ -12,7 +12,7 @@ from game.targeting import get_column
 SKIN_NAMES = {
     "Шелли": "Бандитка Шелли",
     "Пайпер": "Розовая Пайпер",
-    "Эль Примо": "Вампир Эль Примо",
+    "Эль Примо": "Вампримо",
     "Поко": "Фантом Поко",
     "Динамайк": "Взрывной волшебник Диномайк",
     "Мортис": "Театральный Мортис",
@@ -71,7 +71,7 @@ def execute_skin_attack(battle, actor, selected_target):
         return actual
 
     if skin == "Бандитка Шелли":
-        hit(selected_target, 26)
+        hit(selected_target, 30)
 
         if selected_target.is_alive:
             battle._apply_effect(
@@ -83,7 +83,7 @@ def execute_skin_attack(battle, actor, selected_target):
         actual = hit(selected_target, 30)
         battle.heal(actor.unit_id, actual * 20 // 100)
 
-    elif skin == "Вампир Эль Примо":
+    elif skin in {"Вампримо", "Вампир Эль Примо"}:
         actual = hit(selected_target, 30)
         battle.heal(actor.unit_id, actual * 35 // 100)
 
@@ -91,19 +91,18 @@ def execute_skin_attack(battle, actor, selected_target):
         column = get_column(selected_target.position)
 
         for target in list(enemies):
-            if get_column(target.position) == column:
+            if get_column(target.position) == column and target.is_alive:
                 hit(target, 18)
-
-        if selected_target.is_alive:
-            battle._apply_effect(
-                selected_target.unit_id,
-                Effect(
-                    name="damage_taken_up",
-                    duration=1,
-                    power=10,
-                    source_id=actor.unit_id,
-                ),
-            )
+                if target.is_alive:
+                    battle._apply_effect(
+                        target.unit_id,
+                        Effect(
+                            name="damage_taken_up",
+                            duration=1,
+                            power=15,
+                            source_id=actor.unit_id,
+                        ),
+                    )
 
     elif skin == "Взрывной волшебник Диномайк":
         for target in list(enemies):
@@ -119,20 +118,20 @@ def execute_skin_attack(battle, actor, selected_target):
             ]
 
             target = random.choice(alternatives) if alternatives else selected_target
-            hit(target, 45 if target is not selected_target else 34)
+            hit(target, 40 if target is not selected_target else 28)
         else:
-            hit(selected_target, 34)
+            hit(selected_target, 28)
 
     elif skin == "Яблочная Ева":
         for _ in range(3):
             if not selected_target.is_alive:
                 break
 
-            damage = 24 + (15 if random.random() < 0.20 else 0)
+            damage = 10 + (7 if random.random() < 0.20 else 0)
             hit(selected_target, damage)
 
     elif skin == "Пляжный Фрэнк":
-        hit(selected_target, 30)
+        hit(selected_target, 28)
 
         if selected_target.is_alive:
             battle._apply_effect(
@@ -145,7 +144,7 @@ def execute_skin_attack(battle, actor, selected_target):
             if not selected_target.is_alive:
                 break
 
-            hit(selected_target, 22)
+            hit(selected_target, 8)
 
         if selected_target.is_alive:
             battle._apply_effect(
