@@ -10,7 +10,7 @@ from interface.keyboards import main_menu,tutorial_keyboard,campaign_keyboard,ta
 from game.session import sessions
 from game.battle_view import format_battle_board
 from game.targeting import get_available_targets
-from interface.premium_emoji import emoji, fighter_emoji, has_custom_emoji
+from interface.premium_emoji import emoji, fighter_emoji, has_custom_emoji, EMOJI_IDS, FIGHTER_EMOJI
 from game.narrative import INTRO, get_level_start, get_level_after
 from game.tutorial import transition_tutorial_step
 
@@ -299,7 +299,7 @@ def _placement_text(s):
     return _battle_text(s) + "\n\nРАССТАНОВКА: твои бойцы должны находиться в рядах 4–5."
 
 def _unit_button_emoji(unit):
-    # InlineKeyboardButton принимает обычный Unicode-текст, а не HTML tg-emoji.
+    """Unicode fallback для клиентов/ботов без поддержки custom emoji в кнопках."""
     fallback = {
         "Шелли": "🔫", "Пайпер": "🎯", "Поко": "🎸", "Мортис": "🦇",
         "Ева": "🥚", "Фрэнк": "🔨", "Динамайк": "💣", "Тик": "🤖",
@@ -309,6 +309,12 @@ def _unit_button_emoji(unit):
         "Робот из прошлого": "🦾",
     }
     return fallback.get(unit.fighter_name, "👤")
+
+
+def _unit_button_custom_emoji_id(unit):
+    """ID фирменного Premium Emoji бойца для поля inline-кнопок."""
+    emoji_key = FIGHTER_EMOJI.get(unit.fighter_name)
+    return EMOJI_IDS.get(emoji_key) if emoji_key else None
 
 
 def _battle_grid_keyboard(s, placement=False):
@@ -348,7 +354,19 @@ def _battle_grid_keyboard(s, placement=False):
                 label, callback = _unit_button_emoji(unit), f"cell:{pos}"
             else:
                 label, callback = "ㅤ", "noop"
-            buttons.append(InlineKeyboardButton(text=label, callback_data=callback))
+            custom_emoji_id = (
+                _unit_button_custom_emoji_id(unit)
+                if unit is not None and label == _unit_button_emoji(unit)
+                else None
+            )
+            if custom_emoji_id:
+                buttons.append(InlineKeyboardButton(
+                    text="ㅤ",
+                    icon_custom_emoji_id=custom_emoji_id,
+                    callback_data=callback,
+                ))
+            else:
+                buttons.append(InlineKeyboardButton(text=label, callback_data=callback))
         rows.append(buttons)
     if placement:
         rows.append([InlineKeyboardButton(text="✅ Подтвердить", callback_data="placeconfirm")])
