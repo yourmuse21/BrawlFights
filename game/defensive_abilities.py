@@ -116,6 +116,9 @@ def create_defensive_handler(fighter_name):
             target.effects["percent_shield"] = Effect(
                 "percent_shield", 1, 60, actor.unit_id, True
             )
+            target.effects["weakness"] = Effect(
+                "weakness", 1, 60, actor.unit_id, True
+            )
             return _result(unit_id, [target.unit_id])
 
         if fighter_name == "Шелли":
