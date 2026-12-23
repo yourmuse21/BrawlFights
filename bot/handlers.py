@@ -375,22 +375,11 @@ async def select_placement_unit(c: CallbackQuery, db_pool):
         return await c.answer("Боец не найден.", show_alert=True)
     s.selected_placement_unit = uid
     await save_active_battle(db_pool, c.from_user.id, s.level, sessions.export(c.from_user.id))
-    from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
-    occupied_by_others = {cell for u in s.battle.get_alive_units("player") if u.unit_id != uid for cell in u.occupied_positions}
-    rows = []
-    for row in (4, 5):
-        cells = []
-        for col in range(1, 6):
-            pos = (row - 1) * 5 + col
-            if pos not in occupied_by_others:
-                cells.append(InlineKeyboardButton(text=f"{row}:{col}", callback_data=f"placecell:{uid}:{pos}"))
-        rows.append(cells)
-    rows.append([InlineKeyboardButton(text="↩ Назад", callback_data="placeback")])
     await c.answer()
     await _edit_message(
         c.message,
         f"Выбери клетку для {unit.fighter_name}:",
-        reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
+        reply_markup=_placement_keyboard(s),
     )
 
 @router.callback_query(F.data.startswith("placecell:"))
@@ -674,7 +663,7 @@ def _battle_text(s):
     if getattr(s, "mode", "campaign") == "roborrubka":
         lines=[f"{emoji('robot_boss', '🤖')} <b>РОБОРУБКА</b> · Раунд {s.turns.round_number}",
                f"Побеждено роботов: {sum(1 for u in b.units.values() if u.side == 'enemy' and not u.is_alive and not u.is_summon and u.fighter_name != 'Робот-босс')}",
-               f"Командных ходов: {s.roborrubka_turns}", f"Ход: {current_side}", "", format_battle_board(b)]
+               f"Командных ходов: {s.roborrubka_turns}", f"Ход: {current_side}", "", "Поле боя отображается на кнопках ниже."]
         if not b.get_alive_units("enemy"):
             lines.append("\nВолна очищена. Нажми «Закончить ход»: новые роботы появляются каждые 4 командных хода.")
     else:
@@ -915,8 +904,38 @@ async def battle_grid_cell(c: CallbackQuery, db_pool):
         )
     pending_ids = {u.unit_id for u in s.turns.get_pending_units()}
     if unit.unit_id in pending_ids:
-        c.data = f"choose:{unit.unit_id}"
-        return await choose_attacker(c, db_pool)
+        await c.answer()
+        approximate_damage = unit.attack + unit.damage_bonus
+        prompt = (
+            f"⚔️ <b>{unit.fighter_name}</b>\n"
+            f"❤️ Здоровье: {unit.current_health}/{unit.max_health}\n"
+            f"Урон за попадание: примерно {approximate_damage}\n"
+            f"Попаданий за атаку: {unit.attack_hits}\n"
+            f"Примерный суммарный урон: {approximate_damage * unit.attack_hits}\n\n"
+            "Выбери действие:"
+        )
+        if s.level == 1:
+            tutorial_text = await _advance_tutorial(
+                db_pool, c.from_user.id, "level1_wait_select", "level1_wait_attack",
+                "Шелли: Сначала нам доступна только обычная атака. Нажми «Атака», а затем выбери цель!",
+            )
+            if tutorial_text:
+                prompt = tutorial_text + "\n\n" + prompt
+        elif s.level == 2 and unit.fighter_name == "Шелли":
+            tutorial_text = await _advance_tutorial(
+                db_pool, c.from_user.id, "level2_wait_defense", "level2_select_defense",
+                "Шелли: Теперь можно использовать мою аптечку! Выбери «Защитная способность», а затем союзника, которого нужно вылечить на 55 HP.",
+            )
+            if tutorial_text:
+                prompt = tutorial_text + "\n\n" + prompt
+        elif s.level == 3 and s.battle.get_team_super_charge() >= 100:
+            tutorial_text = await _advance_tutorial(
+                db_pool, c.from_user.id, "level3_wait_charge", "level3_wait_super",
+                "Шелли: Супер полностью заряжен! Выбери суперспособность, чтобы применить её.",
+            )
+            if tutorial_text:
+                prompt = tutorial_text + "\n\n" + prompt
+        return await _edit_message(c.message, prompt, reply_markup=_fighter_action_keyboard(s, unit))
     await c.answer()
     return await _edit_message(
         c.message, _info_text(s, unit),
@@ -940,7 +959,7 @@ async def finish_battle_prompt(c: CallbackQuery, db_pool):
     await c.answer()
     await _edit_message(
         c.message,
-        "🏳️ <b>ОКОНЧИТЬ БОЙ?</b>\\n\\n"
+        "🏳️ <b>ОКОНЧИТЬ БОЙ?</b>\n\n"
         "Если подтвердить, бой немедленно завершится поражением. "
         "Награды за победу не начисляются. Это действие нельзя отменить.",
         reply_markup=markup,
@@ -956,7 +975,7 @@ async def finish_battle_confirm(c: CallbackQuery, db_pool):
     if action == "back":
         await c.answer()
         return await _edit_message(
-            c.message, _battle_text(s) + "\\n\\nТвой ход:",
+            c.message, _battle_text(s) + "\n\nТвой ход:",
             reply_markup=_fighters_keyboard(s),
         )
     if action != "confirm":
@@ -983,11 +1002,11 @@ async def choose_attacker(c: CallbackQuery, db_pool):
     await c.answer()
     approximate_damage = unit.attack + unit.damage_bonus
     prompt = (
-        f"⚔️ <b>{unit.fighter_name}</b>\\n"
-        f"❤️ Здоровье: {unit.current_health}/{unit.max_health}\\n"
-        f"Урон за попадание: примерно {approximate_damage}\\n"
-        f"Попаданий за атаку: {unit.attack_hits}\\n"
-        f"Примерный суммарный урон: {approximate_damage * unit.attack_hits}\\n\\n"
+        f"⚔️ <b>{unit.fighter_name}</b>\n"
+        f"❤️ Здоровье: {unit.current_health}/{unit.max_health}\n"
+        f"Урон за попадание: примерно {approximate_damage}\n"
+        f"Попаданий за атаку: {unit.attack_hits}\n"
+        f"Примерный суммарный урон: {approximate_damage * unit.attack_hits}\n\n"
         "Выбери действие:"
     )
     if s.level == 1:
