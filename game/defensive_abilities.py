@@ -36,12 +36,12 @@ def create_defensive_handler(fighter_name):
         # Авторские Z-способности скинов. Суперспособность бойца при этом не меняется.
         if skin == "Бандитка Шелли":
             _, target = _ally_target(battle, unit_id, target_id)
-            target.effects["damage_boost"] = Effect("damage_boost", 1, 20, actor.unit_id, False)
+            target.effects["next_attack_damage_boost"] = Effect("next_attack_damage_boost", 99, 20, actor.unit_id, False)
             return _result(unit_id, [target.unit_id])
 
         if skin == "Розовая Пайпер":
             _, target = _ally_target(battle, unit_id, target_id)
-            healed = battle.heal(target.unit_id, 50)
+            healed = battle.heal(target.unit_id, 20)
             removed = []
             for key in list(target.effects):
                 if key in NEGATIVE_EFFECTS or target.effects[key].name in NEGATIVE_EFFECTS:
@@ -49,14 +49,14 @@ def create_defensive_handler(fighter_name):
                     del target.effects[key]
             return _result(unit_id, [target.unit_id], -healed)
 
-        if skin == "Вампир Эль Примо":
+        if skin in {"Вампримо", "Вампир Эль Примо"}:
             _, target = _ally_target(battle, unit_id, target_id)
-            target.effects["damage_reflect"] = Effect("damage_reflect", 2, 25, actor.unit_id, True)
+            target.effects["damage_reflect"] = Effect("damage_reflect", 2, 18, actor.unit_id, True)
             return _result(unit_id, [target.unit_id])
 
         if skin == "Фантом Поко":
             _, target = _ally_target(battle, unit_id, target_id)
-            healed = battle.heal(target.unit_id, 35)
+            healed = battle.heal(target.unit_id, 25)
             target.effects["damage_reflect"] = Effect("damage_reflect", 2, 18, actor.unit_id, True)
             return _result(unit_id, [target.unit_id], -healed)
 
@@ -77,7 +77,7 @@ def create_defensive_handler(fighter_name):
             total_healed = 0
             import random
             for ally in allies:
-                amount = 21 if random.random() < 0.20 else 42
+                amount = 10 if random.random() < 0.20 else 20
                 healed = battle.heal(ally.unit_id, amount)
                 total_healed += healed
                 affected.append(ally.unit_id)
@@ -99,26 +99,29 @@ def create_defensive_handler(fighter_name):
 
         if fighter_name == "Шелли":
             _, target = _ally_target(battle, unit_id, target_id)
-            healed = battle.heal(target.unit_id, 55)
+            healed = battle.heal(target.unit_id, 25)
             return _result(unit_id, [target.unit_id], -healed)
 
         if fighter_name == "Поко":
-            _, target = _ally_target(battle, unit_id, target_id)
-            healed = battle.heal(target.unit_id, 48)
-            return _result(unit_id, [target.unit_id], -healed)
+            affected = []
+            total_healed = 0
+            for ally in allies:
+                total_healed += battle.heal(ally.unit_id, 14)
+                affected.append(ally.unit_id)
+            return _result(unit_id, affected, -total_healed)
 
         if fighter_name == "Динамайк":
             _, target = _ally_target(battle, unit_id, target_id)
-            damage_total = battle.apply_damage(target.unit_id, 25)
-            affected = [target.unit_id]
+            damage_total = battle.apply_damage(actor.unit_id, 30)
+            affected = [actor.unit_id]
             for enemy in list(enemies):
-                damage_total += battle.apply_damage(enemy.unit_id, 50)
+                damage_total += battle.apply_damage(enemy.unit_id, 25)
                 affected.append(enemy.unit_id)
             return _result(unit_id, affected, damage_total)
 
         if fighter_name == "Эль Примо":
             _, target = _ally_target(battle, unit_id, target_id)
-            target.effects["damage_intercept"] = Effect("damage_intercept", 3, 30, actor.unit_id, True)
+            target.effects["damage_intercept"] = Effect("damage_intercept", 2, 30, actor.unit_id, True)
             return _result(unit_id, [target.unit_id])
 
         if fighter_name == "Пайпер":
