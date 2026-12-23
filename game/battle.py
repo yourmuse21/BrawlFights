@@ -593,7 +593,7 @@ class Battle:
                     "percent_shield", 1, 35, source.unit_id, True
                 )
                 target.effects["damage_boost"] = Effect(
-                    "damage_boost", 1, 10, source.unit_id, True
+                    "damage_boost", 1, 15, source.unit_id, True
                 )
 
     def _on_unit_defeated(self, unit: BattleUnit) -> None:
