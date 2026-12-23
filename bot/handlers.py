@@ -829,15 +829,19 @@ async def _resolve_finished_battle(message: Message, user_id: int, db_pool, s):
             else f"\nПобед, дающих Starr Drop, сегодня: {min(daily['wins'], 3)}/3"
         )
         reward_lines = (
-            [f"Монеты: +{reward_result['coins_awarded']} 🪙"]
+            [f"{emoji('coins', '🪙')} Монеты: +{reward_result['coins_awarded']}"]
             if reward_result["coins_awarded"] else []
         )
         if reward_result.get("fighter"):
             reward_lines.append(f"Новый боец: {reward_result['fighter']}")
         if reward_result.get("item"):
-            reward_lines.append(f"Новая экипировка: {reward_result['item']} (раздел «Экипировка»)")
+            equipment_icon = emoji(
+                "weapon" if reward_result.get("item_type") == "weapon" else "armor",
+                "⚔️" if reward_result.get("item_type") == "weapon" else "🛡",
+            )
+            reward_lines.append(f"{equipment_icon} Новая экипировка: {reward_result['item']} (раздел «Экипировка»)")
         if reward_result.get("starr_drops"):
-            reward_lines.append(f"Starr Drop: ×{reward_result['starr_drops']}")
+            reward_lines.append(f"{emoji('starr_drop', '🎁')} Starr Drop: ×{reward_result['starr_drops']}")
         if s.battle.lucky_drop_earned:
             reward_lines.append("Везучий удар: получен дополнительный Starr Drop!")
         reward_text = (
@@ -845,9 +849,9 @@ async def _resolve_finished_battle(message: Message, user_id: int, db_pool, s):
             if reward_lines else "Дополнительная награда не предусмотрена."
         )
         result_text = (
-            f"🏆 ПОБЕДА! Уровень {s.level} пройден.\n"
+            f"{emoji('victory', '🏆')} <b>ПОБЕДА!</b> Уровень {s.level} пройден.\n"
             f"{reward_text}\n"
-            f"Баланс: {reward_result['balance']} 🪙{extra}"
+            f"Баланс: {reward_result['balance']} {emoji('coins', '🪙')}{extra}"
         )
         after_scene = get_level_after(s.level)
         if s.level == 5:
@@ -2134,7 +2138,11 @@ def _starr_drop_reward_text(reward):
         rarity=rarity_names.get(reward["rarity"],reward["rarity"])
         effect = reward.get("effect")
         effect_text = f"\nЭффект: {effect['name']}" if isinstance(effect, dict) and effect.get("name") else ""
-        return f"🎉 Новая экипировка: {reward['name']} — {rarity}!{effect_text}\nОткрой раздел «Экипировка», чтобы назначить предмет бойцу."
+        equipment_icon = emoji(
+            "weapon" if reward.get("equipment_type") == "weapon" else "armor",
+            "⚔️" if reward.get("equipment_type") == "weapon" else "🛡",
+        )
+        return f"{equipment_icon} Новая экипировка: {reward['name']} — {rarity}!{effect_text}\nОткрой раздел «Экипировка», чтобы назначить предмет бойцу."
     if reward["type"] == "coins":
         return f"🎉 Ты получил {reward['amount']} монет!"
     if reward["type"] == "gems":
