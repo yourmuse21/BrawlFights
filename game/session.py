@@ -448,6 +448,17 @@ class BattleSessions:
         if s is None:
             raise ValueError("Активный бой не найден.")
         s.turns.end_current_phase()
+        # Таймеры противников продвигаются только при переходе к их фазе.
+        resolved_charges = advance_delayed_events(s.battle, side="enemy")
+        for resolved in resolved_charges:
+            source_id = resolved.get("unit_id")
+            if source_id is not None:
+                # Зарядка завершилась в начале собственного хода врага:
+                # этот ход уже потрачен на подготовленную способность.
+                s.turns.acted_unit_ids.add(int(source_id))
+        if resolved_charges:
+            s.last_action = resolved_charges[-1]
+        s.battle.tick_round_effects("enemy")
         self._run_enemy_phase(s)
         return s
 
@@ -806,8 +817,9 @@ class BattleSessions:
             self._remember_action(s, result)
 
         if enemy_phase_started and not b.is_finished:
+            # При возвращении хода игроку продвигаются только его таймеры.
             b.tick_round_effects("player")
-            resolved_charges = advance_delayed_events(b)
+            resolved_charges = advance_delayed_events(b, side="player")
             if resolved_charges:
                 s.last_action = resolved_charges[-1]
 
