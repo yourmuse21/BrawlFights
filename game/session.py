@@ -468,10 +468,16 @@ class BattleSessions:
         self._run_enemy_phase(s)
         return s
 
-    def act(self,user_id,unit_id,target_id,secondary_target_id=None):
+    def act(self,user_id,unit_id,target_id,secondary_target_id=None,followup_super_target_id=None):
         s=self.get(user_id)
         if s is None: raise ValueError("Активный бой не найден.")
-        result=s.executor.execute(ActionCommand(unit_id=unit_id,kind="attack",target_id=target_id,secondary_target_id=secondary_target_id))
+        followup_ability_id = "nadjiya_super" if followup_super_target_id is not None else None
+        result=s.executor.execute(ActionCommand(
+            unit_id=unit_id, kind="attack", target_id=target_id,
+            secondary_target_id=secondary_target_id,
+            followup_ability_id=followup_ability_id,
+            followup_target_id=followup_super_target_id,
+        ))
         self._remember_action(s, result)
         self._run_enemy_phase(s)
         return result,s
