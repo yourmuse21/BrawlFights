@@ -36,6 +36,7 @@ class ActionResult:
     affected_target_ids: tuple[int, ...] = ()
     movements: tuple[UnitMovement, ...] = ()
     extra_action: bool = False
+    description: str | None = None
 
 
 @dataclass
