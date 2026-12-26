@@ -180,8 +180,13 @@ class ActionExecutor:
         # Тик и Динамайк могут выбрать любую цель напрямую, Поко поражает
         # всю вертикальную линию выбранной цели. Остальные остаются обычными.
         attack_type = action.attack_type
-        if attack_type == "normal" and attacker.side == "player" and attacker.fighter_name in {"Байрон","Лу","Наджия","Винс","Спайк","Вольт","Честер","Вайт","Айси","Скай"}:
-            attack_type = "direct"
+        if attack_type == "normal" and attacker.side == "player" and attacker.fighter_name in {"Наджия"}:
+            attack_type = "piercing"
+        if attack_type == "normal" and attacker.side == "player" and attacker.fighter_name in {"Байрон","Лу","Винс","Спайк","Честер","Вайт","Айси","Скай"}:
+            attack_type = "normal"
+        if attack_type == "normal" and attacker.side == "player" and attacker.fighter_name == "Вольт":
+            level = attacker.effects.get("volt_level")
+            attack_type = "direct" if level and level.power >= 3 else "normal"
         if attack_type == "normal" and attacker.side == "player":
             if attacker.fighter_name in {"Тик", "Динамайк"}:
                 attack_type = "direct"

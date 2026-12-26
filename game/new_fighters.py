@@ -120,8 +120,8 @@ def execute_defense(b,uid,tid):
     t=_ally(b,a,tid); n=a.fighter_name; affected=[t.unit_id]; amount=0
     if n=="Байрон":_stack(t,"byron_heal",7,3,uid)
     elif n=="Лу":
-        t.effects["stun"]=Effect("stun",1,0,uid)
-        t.effects["percent_shield"]=Effect("percent_shield",1,100,uid,True)
+        if any(e.get("kind")=="lou_ice_block_charge" and e.get("source_id")==uid for e in b.delayed_events): raise ValueError("Лу уже заряжает Ледышку.")
+        b.delayed_events.append({"kind":"lou_ice_block_charge","source_id":uid,"target_id":t.unit_id,"side":a.side,"remaining_rounds":2,"total_rounds":2})
     elif n=="Наджия":
         _step(b,t,a);t.effects["percent_shield"]=Effect("percent_shield",2,20,uid,True)
     elif n=="Винс":
@@ -163,7 +163,7 @@ def execute_defense(b,uid,tid):
     elif n=="Скай":
         if t.fighter_name in {"Скай","Айси"}:raise ValueError("Скай не может выбрать себя или Айси.")
         amount=b.apply_damage(t.unit_id,max(1,t.current_health*13//100))
-        a.effects["sky_next_damage"]=Effect("sky_next_damage",1,amount,uid)
+        a.effects["sky_next_damage"]=Effect("sky_next_damage",999,amount,uid)
     else:raise ValueError("Защитная способность не найдена.")
     return _result(a,t.unit_id,amount,affected,"defensive")
 

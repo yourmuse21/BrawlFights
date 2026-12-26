@@ -86,6 +86,11 @@ class BattleUnit:
                 raise ValueError("Некорректная область занимаемых клеток.")
 
         self.is_alive = self.current_health > 0
+        if self.side == "player":
+            if self.fighter_name == "Вольт": self.effects.setdefault("volt_level", Effect("volt_level",999,1,self.unit_id))
+            elif self.fighter_name == "Честер": self.effects.setdefault("chester_bells", Effect("chester_bells",999,1,self.unit_id))
+            elif self.fighter_name == "Винс": self.effects.setdefault("vince_moths", Effect("vince_moths",999,0,self.unit_id))
+            elif self.fighter_name == "Вайт": self.effects.setdefault("white_clouds", Effect("white_clouds",999,0,self.unit_id))
 
 
 class Battle:
@@ -335,6 +340,8 @@ class Battle:
         import random
         damage = base_damage * 110 // 100 if attacker.rage_active else base_damage
         damage += attacker.damage_bonus
+        sky_bonus = attacker.effects.pop("sky_next_damage", None)
+        if sky_bonus is not None: damage += sky_bonus.power
         mark = target.effects.get("vince_mark")
         if attacker.fighter_name == "Винс" and mark is not None:
             damage = damage * (100 + mark.power) // 100

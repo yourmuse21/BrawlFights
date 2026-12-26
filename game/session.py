@@ -420,6 +420,7 @@ class BattleSessions:
             "frank_super": 105, "frank_stun_duration": 2,
         })
         register_defensive_abilities(executor)
+        register_new_fighters(executor)
         session = BattleSession(
             user_id, int(level), battle, turns, executor, EnemyAI(),
             last_action=data.get("last_action"),
@@ -909,7 +910,7 @@ class BattleSessions:
             "Шелли": "shelly_super", "Эль Примо": "el_primo_super",
             "Пайпер": "piper_super", "Поко": "poco_super",
             "Динамайк": "dynamike_super", "Мортис": "mortis_super",
-            "Ева": "eve_super", "Фрэнк": "frank_super", "Тик": "tick_super",
+            "Ева": "eve_super", "Фрэнк": "frank_super", "Тик": "tick_super", "Байрон":"byron_super", "Лу":"lou_super", "Наджия":"nadjiya_super", "Винс":"vince_super", "Спайк":"spike_super", "Вольт":"volt_super", "Честер":"chester_super", "Вайт":"white_super", "Айси":"icy_super", "Скай":"sky_super",
         }.get(unit.fighter_name)
         if ability_id is None or ability_id not in s.executor.ability_handlers:
             raise ValueError("Супер этого бойца не подключён.")
