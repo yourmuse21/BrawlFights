@@ -406,6 +406,7 @@ class BattleSessions:
             "roborrubka_bosses_spawned": s.roborrubka_bosses_spawned,
             "delayed_events": b.delayed_events,
             "last_attacker_id": getattr(b, "last_attacker_id", None),
+            "last_enemy_attacker_id": getattr(b, "last_enemy_attacker_id", None),
             "units": [{
                 "unit_id": u.unit_id, "fighter_name": u.fighter_name,
                 "side": u.side, "position": u.position,
