@@ -152,7 +152,7 @@ def execute_defense(b,uid,tid):
     elif n=="Честер":
         roll=random.randrange(5)
         if roll==0:amount=-b.heal(t.unit_id,25)
-        elif roll==1:t.effects["damage_boost"]=Effect("damage_boost",1,20,uid,True)
+        elif roll==1:t.effects["chester_flat_damage"]=Effect("chester_flat_damage",1,20,uid,True)
         elif roll==2:
             enemies=_enemies(b,a)
             if enemies:_step(b,a,min(enemies,key=lambda u:abs(u.position-a.position)))

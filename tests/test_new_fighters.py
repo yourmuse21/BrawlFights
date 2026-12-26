@@ -62,3 +62,36 @@ def test_white_defense_heals_55_percent_of_missing_health_and_shields():
     assert ally.current_health == 77
     assert ally.effects["percent_shield"].power == 10
     assert ally.effects["percent_shield"].duration == 2
+
+
+def test_chester_attack_cycles_one_to_four_bells():
+    battle, chester, _, enemy = make_battle("Честер", 195)
+    results = [execute_attack(battle, chester, enemy) for _ in range(4)]
+    assert [r.damage for r in results] == [10, 20, 30, 40]
+    assert chester.effects["chester_bells"].power == 1
+
+
+def test_volt_super_levels_up_and_stops_at_four():
+    battle, volt, _, _ = make_battle("Вольт", 240)
+    super_ = create_super("Вольт")
+    for _ in range(5): super_(battle, volt.unit_id, None)
+    assert volt.effects["volt_level"].power == 4
+
+
+def test_spike_super_heals_eight_per_enemy_hit():
+    battle, spike, _, enemy = make_battle("Спайк", 230)
+    spike.current_health = 200
+    result = create_super("Спайк")(battle, spike.unit_id, None)
+    assert result.damage == 20
+    assert spike.current_health == 208
+
+
+def test_nadjiya_snakes_poison_every_enemy_and_then_disappear():
+    battle, nadjiya, _, enemy = make_battle("Наджия", 235)
+    create_super("Наджия")(battle, nadjiya.unit_id, enemy.unit_id)
+    snakes = [u for u in battle.get_alive_units() if u.fighter_name == "Змея Наджии"]
+    assert len(snakes) == 3
+    assert all(u.max_health == 8 for u in snakes)
+    tick_new_round_effects(battle, "enemy")
+    assert not [u for u in battle.get_alive_units() if u.fighter_name == "Змея Наджии"]
+    assert len([e for e in enemy.effects.values() if e.name == "nadjiya_poison"]) == 3

@@ -742,7 +742,7 @@ def _info_text(s, unit):
             "silence": "Запрет суперспособности",
             "skin_charge_dynamike": "Зарядка магической защиты",
             "poison": "Яд",
-            "stun": "Оглушение", "byron_poison":"Ядовитый токсин", "nadjiya_poison":"Змеиный яд", "chester_poison":"Яд Честера", "freeze_points":"Заморозка", "vince_mark":"Метка Винса", "vince_moths":"Мотыльки", "volt_level":"Уровень Вольта", "white_clouds":"Облака", "chester_bells":"Бубенцы", "icy_shield":"Ледяной щит", "byron_heal":"Исцеление Байрона", "white_regen":"Исцеление Вайта",
+            "stun": "Оглушение", "byron_poison":"Ядовитый токсин", "nadjiya_poison":"Змеиный яд", "chester_poison":"Яд Честера", "freeze_points":"Заморозка", "vince_mark":"Метка Винса", "vince_moths":"Мотыльки", "volt_level":"Уровень Вольта", "white_clouds":"Облака", "chester_bells":"Бубенцы", "icy_shield":"Ледяной щит", "chester_flat_damage":"Бонус Честера", "byron_heal":"Исцеление Байрона", "white_regen":"Исцеление Вайта",
         }
         for effect in unit.effects.values():
             if effect.name == "skin_charge_dynamike":

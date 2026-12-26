@@ -340,6 +340,8 @@ class Battle:
         import random
         damage = base_damage * 110 // 100 if attacker.rage_active else base_damage
         damage += attacker.damage_bonus
+        flat_boost = attacker.effects.get("chester_flat_damage")
+        if flat_boost is not None: damage += flat_boost.power
         mark = target.effects.get("vince_mark")
         if attacker.fighter_name == "Винс" and mark is not None:
             damage = damage * (100 + mark.power) // 100
