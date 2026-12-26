@@ -8,6 +8,7 @@ _DELAYED_EVENT_LABELS = {
     "kaiju_jump_charge": "ЗАРЯДКА ПРЫЖКА",
     "kaiju_bite_charge": "ЗАРЯДКА УКУСА",
     "robot_shooter2_charge": "ЗАРЯДКА ПРИЦЕЛЬНОЙ АТАКИ",
+    "lou_ice_block_charge": "ЗАРЯДКА ЛЕДЫШКИ",
     "frank_charge": "ЗАРЯДКА СУПЕРА",
     "dynamike_bomb": "БОМБА ВЗОРВЁТСЯ",
     "eve_egg": "ЯЙЦО ЕВЫ СРАБОТАЕТ",
@@ -27,11 +28,11 @@ def get_charge_statuses(battle, unit) -> list[str]:
             remaining = max(0, int(event.get("remaining_rounds", 0)))
             if kind.endswith("_basic_charge") or kind in {
                 "robot_boss_rockets_charge", "kaiju_jump_charge", "kaiju_bite_charge",
-                "robot_shooter2_charge", "frank_charge",
+                "robot_shooter2_charge", "frank_charge", "lou_ice_block_charge",
             }:
                 total = max(1, int(event.get("total_rounds", 2)))
                 # Первый ход уже потрачен на запуск зарядки.
-                progress = min(total, max(1, total - remaining))
+                progress = min(total, max(1, total - remaining + (1 if kind == "lou_ice_block_charge" else 0)))
                 statuses.append(f"{label} · {progress}/{total}")
             else:
                 total = int(event.get("total_rounds", 0) or 0)
