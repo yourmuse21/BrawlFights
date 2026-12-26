@@ -949,6 +949,10 @@ class BattleSessions:
                     source = b.get_unit(int(source_id)) if source_id is not None else None
                     if source is not None and source.side == "player" and t.current_side == "player":
                         t.acted_unit_ids.add(source.unit_id)
+            # Турель — автоматическое действие на границе хода; явно показываем
+            # её выстрел в строке «Последнее действие» боевого сообщения.
+            if automatic_action is not None:
+                s.last_action = automatic_action
 
             # Заряжаемая базовая атака занимает действие не только в момент
             # запуска, но и в следующий ход подготовки. Автоматически
