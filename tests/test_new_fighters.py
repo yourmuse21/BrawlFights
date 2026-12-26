@@ -1,4 +1,4 @@
-from game.battle import Battle, BattleUnit
+from game.battle import Battle, BattleUnit, Effect
 from game.new_fighters import execute_attack, execute_defense, create_super, tick_new_round_effects
 
 
@@ -140,7 +140,7 @@ def test_white_cloud_reflects_damage_and_consumes_one_cloud():
 def test_volt_defense_on_white_adds_cloud_without_dealing_damage():
     battle, volt, white, enemy = make_battle("Вольт", 240)
     white.fighter_name = "Вайт"
-    white.effects["white_clouds"].power = 1
+    white.effects["white_clouds"] = Effect("white_clouds", 999, 1, white.unit_id)
     enemy_before = enemy.current_health
 
     result = execute_defense(battle, volt.unit_id, white.unit_id)
