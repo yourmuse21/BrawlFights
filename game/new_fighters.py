@@ -145,17 +145,23 @@ def execute_defense(b,uid,tid):
             d=b.apply_attack_damage(uid,enemy.unit_id,healed//2);amount+=d
             if d:affected.append(enemy.unit_id)
     elif n=="Вольт":
-        charge=next((e for e in b.delayed_events if e.get("source_id")==t.unit_id and e.get("kind","").endswith("_basic_charge")),None)
-        if charge:
-            charge["remaining_rounds"]=max(0,int(charge.get("remaining_rounds",1))-1)
-            if charge["remaining_rounds"]==0:
-                from game.abilities import advance_delayed_events
-                advance_delayed_events(b,basic_only=True,side=t.side)
+        # Усиление Вайта не запускает атаку: оно даёт ему ещё одно облако.
+        if t.fighter_name == "Вайт":
+            clouds = t.effects.get("white_clouds")
+            count = clouds.power if clouds is not None else 0
+            t.effects["white_clouds"] = Effect("white_clouds", 999, min(3, count + 1), uid)
         else:
-            enemies=_enemies(b,a)
-            if not enemies:raise ValueError("Нет врагов для усиленной атаки.")
-            enemy=min(enemies,key=lambda u:(abs(u.position-t.position),u.position))
-            amount=b.apply_attack_damage(t.unit_id,enemy.unit_id,max(1,t.attack//2));affected.append(enemy.unit_id)
+            charge=next((e for e in b.delayed_events if e.get("source_id")==t.unit_id and e.get("kind","").endswith("_basic_charge")),None)
+            if charge:
+                charge["remaining_rounds"]=max(0,int(charge.get("remaining_rounds",1))-1)
+                if charge["remaining_rounds"]==0:
+                    from game.abilities import advance_delayed_events
+                    advance_delayed_events(b,basic_only=True,side=t.side)
+            else:
+                enemies=_enemies(b,a)
+                if not enemies:raise ValueError("Нет врагов для усиленной атаки.")
+                enemy=min(enemies,key=lambda u:(abs(u.position-t.position),u.position))
+                amount=b.apply_attack_damage(t.unit_id,enemy.unit_id,max(1,t.attack//2));affected.append(enemy.unit_id)
     elif n=="Честер":
         roll=random.randrange(5)
         if roll==0:amount=-b.heal(t.unit_id,25)

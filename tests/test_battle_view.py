@@ -94,8 +94,8 @@ class BattleViewTests(unittest.TestCase):
 
         board = format_battle_board(battle)
 
-        self.assertIn("⚡ (3)", board)
-        self.assertNotIn('emoji-id="5294425646276062725"', board)
+        self.assertIn('emoji-id="5294425646276062725"', board)
+        self.assertIn('emoji-id="5294366521756264714"', board)
 
 
 if __name__ == "__main__":

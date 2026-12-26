@@ -1,4 +1,4 @@
-from game.battle import Battle, BattleUnit
+from game.battle import Battle, BattleUnit, Effect
 from game.new_fighters import execute_attack, execute_defense, create_super, tick_new_round_effects
 
 
@@ -135,6 +135,20 @@ def test_white_cloud_reflects_damage_and_consumes_one_cloud():
     battle.apply_attack_damage(enemy.unit_id, white.unit_id, 10)
     assert "white_clouds" not in white.effects
     assert enemy.current_health == before - 28
+
+
+def test_volt_defense_on_white_adds_cloud_without_dealing_damage():
+    battle, volt, white, enemy = make_battle("Вольт", 240)
+    white.fighter_name = "Вайт"
+    white.effects["white_clouds"] = Effect("white_clouds", 999, 1, white.unit_id)
+    enemy_before = enemy.current_health
+
+    result = execute_defense(battle, volt.unit_id, white.unit_id)
+
+    assert result.damage == 0
+    assert result.affected_target_ids == (white.unit_id,)
+    assert white.effects["white_clouds"].power == 2
+    assert enemy.current_health == enemy_before
 
 
 def test_icy_turret_is_summoned_with_55_hp():

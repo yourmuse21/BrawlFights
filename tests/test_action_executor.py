@@ -96,6 +96,26 @@ class ActionExecutorTests(unittest.TestCase):
         self.assertEqual(result.damage, 30)
         self.assertFalse(self.enemy.is_alive)
 
+    def test_volt_level_three_can_select_enemy_behind_front_line(self):
+        volt = BattleUnit(10, "Вольт", "player", 25, 240, 28)
+        front = BattleUnit(11, "Front", "enemy", 21, 100, 0)
+        behind = BattleUnit(12, "Behind", "enemy", 16, 100, 0)
+        volt.effects["volt_level"].power = 3
+        battle = Battle()
+        battle.add_unit(volt)
+        battle.add_unit(front)
+        battle.add_unit(behind)
+        turns = TurnManager(battle)
+        executor = ActionExecutor(battle, turns)
+
+        result = executor.execute(ActionCommand(
+            unit_id=volt.unit_id, kind="attack", target_id=behind.unit_id,
+        ))
+
+        self.assertEqual(result.affected_target_ids, (behind.unit_id, front.unit_id))
+        self.assertEqual(behind.current_health, 72)
+        self.assertEqual(front.current_health, 86)
+
     def test_normal_attack_adds_weapon_damage_bonus(self):
         self.player.damage_bonus = 15
         result = self.executor.execute(
