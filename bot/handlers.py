@@ -127,7 +127,7 @@ async def sandbox_choose_fighter(c: CallbackQuery):
     ])
     await c.answer()
     await _edit_message(
-        c.message, f"🧪 Выбран боец: <b>{escape(fighter)}</b>\n\nТеперь выбери противника:",
+        c.message, f"🧪 Выбран боец: {escape(fighter)}\n\nТеперь выбери противника:",
         reply_markup=markup,
     )
 
@@ -181,6 +181,29 @@ async def sandbox_recharge_super(c: CallbackQuery, db_pool):
     s.battle.reset_team_super_charge(100)
     await c.answer("Супер снова заряжен на 100%.")
     await _update_battle_screen(c.message, db_pool, c.from_user.id, s)
+
+
+@router.callback_query(F.data.startswith("sandbox:moths:"))
+async def sandbox_add_moths(c: CallbackQuery, db_pool):
+    if c.from_user.id != _TEST_ADMIN_ID:
+        return await c.answer("Эта команда недоступна.", show_alert=True)
+    s = sessions.get(c.from_user.id)
+    if s is None or getattr(s, "mode", "") != "sandbox":
+        return await c.answer("Активная песочница не найдена.", show_alert=True)
+    try:
+        unit_id = int(c.data.rsplit(":", 1)[1])
+    except ValueError:
+        return await c.answer("Некорректный боец.", show_alert=True)
+    unit = s.battle.get_unit(unit_id)
+    if unit is None or unit.fighter_name != "Винс":
+        return await c.answer("Это управление доступно только Винсу.", show_alert=True)
+    moths = unit.effects.get("vince_moths")
+    if moths is None:
+        return await c.answer("Шкала мотыльков не найдена.", show_alert=True)
+    moths.power = min(20, moths.power + 5)
+    await c.answer(f"У Винса теперь {moths.power}/20 мотыльков.")
+    await _update_battle_screen(c.message, db_pool, c.from_user.id, s)
+
 
 @router.message(Command("testmax"))
 async def test_max_progress_command(message: Message, db_pool):
@@ -801,6 +824,8 @@ def _fighter_action_keyboard(s, unit):
             )])
     if getattr(s, "mode", "") == "sandbox":
         rows.append([InlineKeyboardButton(text="⚡ Зарядить супер до 100%", callback_data=f"sandbox:charge:{unit.unit_id}")])
+        if unit.fighter_name == "Винс":
+            rows.append([InlineKeyboardButton(text="🦋 Добавить 5 мотыльков", callback_data=f"sandbox:moths:{unit.unit_id}")])
     rows.append([InlineKeyboardButton(text="⏭ Закончить ход", callback_data="endturn")])
     rows.append([InlineKeyboardButton(text="ℹ️ Инфо", callback_data="info")])
     rows.append([InlineKeyboardButton(text="↩️ Назад к бойцам", callback_data="battleback")])
