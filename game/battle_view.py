@@ -11,6 +11,27 @@ def _unit_emoji(unit) -> str:
     return fighter_emoji(unit.fighter_name, "👤", getattr(unit, "skin_name", None))
 
 
+def format_unit_state(unit) -> str:
+    """Короткие постоянные счётчики бойца для строки рядом с его именем."""
+    if unit.fighter_name == "Вайт":
+        clouds = unit.effects.get("white_clouds")
+        count = clouds.power if clouds is not None else 0
+        return f" ☁️ ({count}/3) {emoji('reflect', '↩️')} (28)"
+    if unit.fighter_name == "Винс":
+        moths = unit.effects.get("vince_moths")
+        count = moths.power if moths is not None else 0
+        return f" 🦋 ({count})"
+    if unit.fighter_name == "Вольт":
+        level = unit.effects.get("volt_level")
+        value = level.power if level is not None else 1
+        return f" {emoji('volt_level', '✦')} ({value})"
+    if unit.fighter_name == "Честер":
+        bells = unit.effects.get("chester_bells")
+        value = bells.power if bells is not None else 1
+        return f" 🔔 ({value})"
+    return ""
+
+
 def format_battle_board(battle: Battle) -> str:
     """Рисует поле значками персонажей; пустые клетки — специальным emoji, если задан."""
     units = battle.get_alive_units("player") + battle.get_alive_units("enemy")
@@ -29,16 +50,10 @@ def format_battle_board(battle: Battle) -> str:
                     shield_parts.append(f"{emoji('shield', '🛡️')}({effect.power}/{maximum})")
                 elif effect.name == "percent_shield":
                     shield_parts.append(f"{emoji('shield', '🛡️')} −{effect.power}%")
-            state_parts = []
-            defaults = {"vince_moths":0,"volt_level":1,"white_clouds":0,"chester_bells":1}
-            for key, default in defaults.items():
-                if unit.fighter_name == {"vince_moths":"Винс","volt_level":"Вольт","white_clouds":"Вайт","chester_bells":"Честер"}[key]:
-                    state = unit.effects.get(key)
-                    value = state.power if state else default
-                    state_parts.append(f"{emoji('volt_level', '✦')} {value}" if key == "volt_level" else (f"({value}/3)" if key == "white_clouds" else f"({value})"))
+            state_text = format_unit_state(unit)
             freeze = unit.effects.get("lou_freeze_points")
-            if freeze and freeze.power: state_parts.append(f"{emoji('freeze', '❄️')} ({freeze.power}/8)")
-            state_text = " " + " ".join(state_parts) if state_parts else ""
+            if freeze and freeze.power:
+                state_text += f" {emoji('freeze', '❄️')} ({freeze.power}/8)"
             shield_text = f" · {' '.join(shield_parts)}" if shield_parts else ""
             legend.append(f"{marker} — {portrait} {unit.fighter_name}{state_text}{skin}{shield_text}")
             for cell in unit.occupied_positions:
