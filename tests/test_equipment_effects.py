@@ -1,5 +1,5 @@
 import unittest
-from game.battle import Battle, BattleUnit
+from game.battle import Battle, BattleUnit, Effect
 
 
 class EquipmentEffectTests(unittest.TestCase):
@@ -47,7 +47,7 @@ class EquipmentEffectTests(unittest.TestCase):
         battle = Battle()
         attacker = BattleUnit(1, "Противник", "enemy", 1, 300, 10)
         defender = BattleUnit(2, "Тестовый боец", "player", 21, 170, 20, damage_bonus=7)
-        defender.effects["damage_reflect"] = __import__("game.battle", fromlist=["Effect"]).Effect(
+        defender.effects["damage_reflect"] = Effect(
             "damage_reflect", 2, 28, defender.unit_id
         )
         battle.add_unit(attacker)
