@@ -89,7 +89,7 @@ class BattleUnit:
         if self.side == "player":
             if self.fighter_name == "Вольт": self.effects.setdefault("volt_level", Effect("volt_level",999,1,self.unit_id))
             elif self.fighter_name == "Честер": self.effects.setdefault("chester_bells", Effect("chester_bells",999,1,self.unit_id))
-            elif self.fighter_name == "Винс": self.effects.setdefault("vince_moths", Effect("vince_moths",999,0,self.unit_id))
+            elif self.fighter_name == "Винс": self.effects.setdefault("vince_moths", Effect("vince_moths",999,1,self.unit_id))
             elif self.fighter_name == "Вайт": self.effects.setdefault("white_clouds", Effect("white_clouds",999,0,self.unit_id))
 
 
