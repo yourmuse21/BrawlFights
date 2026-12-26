@@ -938,7 +938,7 @@ class BattleSessions:
 
         if enemy_phase_started and not b.is_finished:
             # При возвращении хода игроку продвигаются только его таймеры.
-            b.tick_round_effects("player")
+            automatic_action = b.tick_round_effects("player")
             resolved_charges = advance_delayed_events(b, side="player")
             if resolved_charges:
                 s.last_action = resolved_charges[-1]
