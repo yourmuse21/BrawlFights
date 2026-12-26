@@ -468,10 +468,10 @@ class BattleSessions:
         self._run_enemy_phase(s)
         return s
 
-    def act(self,user_id,unit_id,target_id):
+    def act(self,user_id,unit_id,target_id,secondary_target_id=None):
         s=self.get(user_id)
         if s is None: raise ValueError("Активный бой не найден.")
-        result=s.executor.execute(ActionCommand(unit_id=unit_id,kind="attack",target_id=target_id))
+        result=s.executor.execute(ActionCommand(unit_id=unit_id,kind="attack",target_id=target_id,secondary_target_id=secondary_target_id))
         self._remember_action(s, result)
         self._run_enemy_phase(s)
         return result,s

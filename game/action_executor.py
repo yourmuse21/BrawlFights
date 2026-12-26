@@ -47,6 +47,7 @@ class ActionCommand:
     shield_percent: int | None = None
     shield_duration: int | None = None
     ability_id: str | None = None
+    secondary_target_id: int | None = None
 
 
 AbilityHandler = Callable[
@@ -229,7 +230,7 @@ class ActionExecutor:
 
         if attacker.side == "player":
             from game.new_fighters import execute_attack
-            custom_result = execute_attack(self.battle, attacker, selected_target)
+            custom_result = execute_attack(self.battle, attacker, selected_target, action.secondary_target_id)
             if custom_result is not None:
                 self.battle.charge_super(attacker.unit_id)
                 custom_result.battle_finished = self.battle.is_finished

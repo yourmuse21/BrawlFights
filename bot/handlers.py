@@ -1270,6 +1270,13 @@ async def select_attack(c: CallbackQuery, db_pool):
             result, s = sessions.act(c.from_user.id, uid, None)
             await c.answer("Облако создано!")
             return await _update_battle_screen(c.message, db_pool, c.from_user.id, s)
+        if unit.fighter_name == "Наджия":
+            targets = get_available_targets(s.battle, unit, attack_type="piercing")
+            if not targets: return await c.answer("Нет доступных целей.", show_alert=True)
+            rows = [[InlineKeyboardButton(text=f"{u.fighter_name} · {u.current_health}/{u.max_health} HP", callback_data=f"nadjiyavase:{uid}:{u.unit_id}")] for u in targets]
+            rows.append([InlineKeyboardButton(text="↩️ Назад к действиям", callback_data=f"actionback:{uid}")])
+            await c.answer()
+            return await _edit_message(c.message, "Выбери врага для вазы:", reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
         targets = get_available_targets(s.battle, unit)
 
         logger.info(
@@ -1341,9 +1348,16 @@ async def select_defensive(c: CallbackQuery, db_pool):
         await c.answer("Защитная способность применена!")
         await _update_battle_screen(c.message, db_pool, c.from_user.id, s)
         return
+    if unit.fighter_name == "Честер":
+        try:
+            _, s = sessions.use_defensive(c.from_user.id, uid, None)
+        except (ValueError, RuntimeError) as exc:
+            return await c.answer(str(exc), show_alert=True)
+        await c.answer("Джокер применён!")
+        return await _update_battle_screen(c.message, db_pool, c.from_user.id, s)
     await c.answer()
     from game.character_info import SKIN_ABILITIES
-    defense_name = SKIN_ABILITIES.get(unit.skin_name, {}).get("defense_name", "защитной способности")
+    defense_name = SKIN_ABILITIES.get(unit.skin_name, {}).get("defense_name", "защитной способностью")
     await _edit_message(c.message, f"{unit.fighter_name} применяет «{defense_name}». Выбери союзника:", reply_markup=_ally_targets_keyboard(s, unit))
 
 
@@ -1416,6 +1430,37 @@ async def nadjiya_super_target_callback(c: CallbackQuery, db_pool):
 async def super_cell_callback(c: CallbackQuery, db_pool):
     _, uid, position = c.data.split(":")
     await _perform_super(c, db_pool, int(uid), int(position))
+
+
+@router.callback_query(F.data.startswith("nadjiyavase:"))
+async def nadjiya_vase_callback(c: CallbackQuery, db_pool):
+    s = await _get_or_restore_session(c.from_user.id, db_pool)
+    if not s:
+        return await c.answer("Бой не найден.", show_alert=True)
+    _, uid, vase_id = c.data.split(":")
+    uid, vase_id = int(uid), int(vase_id)
+    actor = s.battle.get_unit(uid)
+    if actor is None or uid not in [u.unit_id for u in s.turns.get_pending_units()]:
+        return await c.answer("Этот боец уже не может действовать.", show_alert=True)
+    snake_targets = [u for u in get_available_targets(s.battle, actor) if u.unit_id != vase_id]
+    rows = [[InlineKeyboardButton(text=f"{u.fighter_name} · {u.current_health}/{u.max_health} HP", callback_data=f"nadjiyasnake:{uid}:{vase_id}:{u.unit_id}")] for u in snake_targets]
+    rows.append([InlineKeyboardButton(text="Только ваза", callback_data=f"nadjiyasnake:{uid}:{vase_id}:0")])
+    await c.answer()
+    return await _edit_message(c.message, "Ваза выбрана. Выбери цель для змеи или оставь только удар вазой:", reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
+
+
+@router.callback_query(F.data.startswith("nadjiyasnake:"))
+async def nadjiya_snake_callback(c: CallbackQuery, db_pool):
+    s = await _get_or_restore_session(c.from_user.id, db_pool)
+    if not s:
+        return await c.answer("Бой не найден.", show_alert=True)
+    _, uid, vase_id, snake_id = c.data.split(":")
+    try:
+        _, s = sessions.act(c.from_user.id, int(uid), int(vase_id), int(snake_id) or None)
+    except (ValueError, RuntimeError) as exc:
+        return await c.answer(str(exc), show_alert=True)
+    await c.answer("Ваза и змея применены!" if int(snake_id) else "Ваза применена!")
+    await _update_battle_screen(c.message, db_pool, c.from_user.id, s)
 
 
 @router.callback_query(F.data.startswith("hit:"))

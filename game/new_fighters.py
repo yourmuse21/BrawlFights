@@ -34,7 +34,7 @@ def _step(b,u,toward):
             pos=nr*5+nc+1
             if b.get_unit_at(pos) is None: options.append((abs(tr-nr)+abs(tc-nc),pos))
     if options: b.move_unit(u.unit_id,min(options)[1])
-def execute_attack(b,a,t):
+def execute_attack(b,a,t,secondary_target_id=None):
     n=a.fighter_name
     if n not in NAMES:return None
     hit=[]; total=0
@@ -61,9 +61,8 @@ def execute_attack(b,a,t):
             rr+=direction
         for u in line:
             total+=b.apply_attack_damage(a.unit_id,u.unit_id,10); hit.append(u.unit_id)
-        others=[u for u in _enemies(b,a) if u.unit_id not in hit]
-        if others:
-            snake=min(others,key=lambda u:(abs(get_row(u.position)-get_row(a.position))+abs(get_column(u.position)-get_column(a.position)),u.position))
+        snake=b.get_unit(secondary_target_id) if secondary_target_id is not None else None
+        if snake is not None and snake.is_alive and snake.side!=a.side and snake.unit_id not in hit:
             _stack(snake,"nadjiya_poison",4,3,a.unit_id);hit.append(snake.unit_id)
     elif n=="Винс":
         total=b.apply_attack_damage(a.unit_id,t.unit_id,20);hit=[t.unit_id]
@@ -121,7 +120,9 @@ def _ally(b,a,tid):
 def execute_defense(b,uid,tid):
     a=b.get_unit(uid)
     if a is None or not a.is_alive:raise ValueError("Боец не найден.")
-    t=_ally(b,a,tid); n=a.fighter_name; affected=[t.unit_id]; amount=0
+    n=a.fighter_name
+    t=a if n=="Честер" else _ally(b,a,tid)
+    affected=[t.unit_id]; amount=0
     if n=="Байрон":_stack(t,"byron_heal",7,3,uid)
     elif n=="Лу":
         if any(e.get("kind")=="lou_ice_block_charge" and e.get("source_id")==uid for e in b.delayed_events): raise ValueError("Лу уже заряжает Ледышку.")
