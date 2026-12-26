@@ -253,15 +253,49 @@ def test_spike_super_heals_eight_per_enemy_hit():
     assert spike.current_health == 208
 
 
-def test_nadjiya_snakes_poison_every_enemy_and_then_disappear():
+def test_nadjiya_snakes_poison_at_start_of_next_player_turn_and_then_disappear():
     battle, nadjiya, _, enemy = make_battle("Наджия", 235)
-    create_super("Наджия")(battle, nadjiya.unit_id, enemy.unit_id)
+    create_super("Наджия")(battle, nadjiya.unit_id, None)
     snakes = [u for u in battle.get_alive_units() if u.fighter_name == "Змея Наджии"]
     assert len(snakes) == 3
     assert all(u.max_health == 8 for u in snakes)
+
+    # В начале вражеской фазы змеи ещё ждут и не отравляют противников.
     tick_new_round_effects(battle, "enemy")
+    assert len([u for u in battle.get_alive_units() if u.fighter_name == "Змея Наджии"]) == 3
+    assert not any(e.name == "nadjiya_poison" for e in enemy.effects.values())
+
+    # После завершения вражеского хода яд срабатывает в начале нашей фазы.
+    tick_new_round_effects(battle, "player")
     assert not [u for u in battle.get_alive_units() if u.fighter_name == "Змея Наджии"]
     assert len([e for e in enemy.effects.values() if e.name == "nadjiya_poison"]) == 3
+
+
+def test_nadjiya_super_spawns_in_front_of_her_without_vase():
+    battle, nadjiya, _, _ = make_battle("Наджия", 235)
+    create_super("Наджия")(battle, nadjiya.unit_id, 999)
+    snakes = [u for u in battle.get_alive_units() if u.fighter_name == "Змея Наджии"]
+    assert len(snakes) == 3
+    front_position = 16  # клетка непосредственно перед Наджией на позиции 21
+    assert all(
+        abs((u.position - 1) // 5 - (front_position - 1) // 5)
+        + abs((u.position - 1) % 5 - (front_position - 1) % 5) <= 1
+        for u in snakes
+    )
+
+
+def test_nadjiya_super_spawns_near_last_vase_impact_position():
+    battle, nadjiya, _, vase_target = make_battle("Наджия", 235)
+    vase_position = vase_target.position
+    execute_attack(battle, nadjiya, vase_target)
+    create_super("Наджия")(battle, nadjiya.unit_id, None)
+    snakes = [u for u in battle.get_alive_units() if u.fighter_name == "Змея Наджии"]
+    assert len(snakes) == 3
+    assert all(
+        abs((u.position - 1) // 5 - (vase_position - 1) // 5)
+        + abs((u.position - 1) % 5 - (vase_position - 1) % 5) <= 1
+        for u in snakes
+    )
 
 
 def test_nadjiya_vase_uses_selected_secondary_snake_target():
