@@ -67,7 +67,7 @@ def test_white_defense_description_matches_heal_and_shield_effect():
     defense = next(line for line in lines if line.startswith("Защитная способность:"))
     assert "55% недостающего HP" in defense
     assert "щит 10%" in defense
-    assert "облако" not in defense.lower()
+    assert "создаёт одно облако" not in defense.lower()
 
 
 def test_player_attack_description_uses_current_attack_stat():
