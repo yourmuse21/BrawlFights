@@ -27,6 +27,8 @@ def format_effect_status(effect) -> str | None:
     else:
         detail = details.get(name, "")
     status = f"{emoji(key, fallback)}{(' ' + detail) if detail else ''}"
-    if name == "freeze_points":
+    # У поглощающих щитов нет таймера: их прочность уменьшается
+    # отдельно в начале каждой фазы игрока.
+    if name in {"freeze_points", "flat_shield", "icy_shield"}:
         return status
     return f"{status} · {_duration(effect)}"
