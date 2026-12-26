@@ -278,9 +278,9 @@ def tick_new_effects(b,unit):
         if e.name in {"byron_poison","nadjiya_poison","chester_poison","snake_poison"}:
             dmg=e.power*80//100 if unit.fighter_name=="Наджия" else e.power
             total+=b.apply_damage(unit.unit_id,dmg)
-        elif e.name in {"byron_heal","vince_heal","white_regen"}:b.heal(unit.unit_id,e.power)
+        elif e.name in {"vince_heal","white_regen"}:b.heal(unit.unit_id,e.power)
         if not unit.is_alive:return total
-        if e.name in {"byron_poison","nadjiya_poison","chester_poison","snake_poison","byron_heal","vince_heal","white_regen"}:
+        if e.name in {"byron_poison","nadjiya_poison","chester_poison","snake_poison","vince_heal","white_regen"}:
             e.duration-=1
             if e.duration<=0:unit.effects.pop(key,None)
     freeze=unit.effects.get("lou_freeze_points")
@@ -295,6 +295,17 @@ def tick_new_round_effects(b,side):
     # tick_round_effects("player") вызывается после вражеской фазы,
     # то есть в начале нового хода игрока: турель стреляет именно здесь.
     if side=="player":
+        # Лечение Байрона срабатывает один раз в начале фазы игрока,
+        # а не после каждого отдельного действия союзника.
+        for ally in b.get_alive_units("player"):
+            for key, effect in list(ally.effects.items()):
+                if effect.name != "byron_heal":
+                    continue
+                b.heal(ally.unit_id, effect.power)
+                effect.duration -= 1
+                if effect.duration <= 0:
+                    ally.effects.pop(key, None)
+
         turrets=[u for u in b.get_alive_units() if u.is_summon and u.fighter_name=="Снежная турель"]
         target=b.get_unit(getattr(b,"last_enemy_attacker_id",None))
         if target is not None and target.is_alive and target.side=="enemy" and turrets:
