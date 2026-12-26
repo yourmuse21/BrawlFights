@@ -1446,8 +1446,45 @@ async def nadjiya_vase_callback(c: CallbackQuery, db_pool):
     snake_targets = [u for u in get_available_targets(s.battle, actor) if u.unit_id != vase_id]
     rows = [[InlineKeyboardButton(text=f"{u.fighter_name} · {u.current_health}/{u.max_health} HP", callback_data=f"nadjiyasnake:{uid}:{vase_id}:{u.unit_id}")] for u in snake_targets]
     rows.append([InlineKeyboardButton(text="Только ваза", callback_data=f"nadjiyasnake:{uid}:{vase_id}:0")])
+    if s.battle.get_team_super_charge() >= 100 and "silence" not in actor.effects:
+        rows.append([InlineKeyboardButton(text="Супер вместо змеи", callback_data=f"nadjiyavase_super:{uid}:{vase_id}")])
     await c.answer()
-    return await _edit_message(c.message, "Ваза выбрана. Выбери цель для змеи или оставь только удар вазой:", reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
+    return await _edit_message(c.message, "Ваза выбрана. Выбери змею или, если супер заряжен, используй его вместо змеи:", reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
+
+
+@router.callback_query(F.data.startswith("nadjiyavase_super:"))
+async def nadjiya_vase_super_callback(c: CallbackQuery, db_pool):
+    s = await _get_or_restore_session(c.from_user.id, db_pool)
+    if not s:
+        return await c.answer("Бой не найден.", show_alert=True)
+    _, uid, vase_id = c.data.split(":")
+    uid, vase_id = int(uid), int(vase_id)
+    actor = s.battle.get_unit(uid)
+    if actor is None or uid not in [u.unit_id for u in s.turns.get_pending_units()]:
+        return await c.answer("Этот боец уже не может действовать.", show_alert=True)
+    if s.battle.get_team_super_charge() < 100 or "silence" in actor.effects:
+        return await c.answer("Супер сейчас недоступен.", show_alert=True)
+    targets = get_available_targets(s.battle, actor, attack_type="direct")
+    rows = [[InlineKeyboardButton(text=f"{u.fighter_name} · {u.current_health}/{u.max_health} HP", callback_data=f"nadjiyavase_super_place:{uid}:{vase_id}:{u.unit_id}")] for u in targets]
+    rows.append([InlineKeyboardButton(text="Перед Наджией", callback_data=f"nadjiyavase_super_place:{uid}:{vase_id}:0")])
+    rows.append([InlineKeyboardButton(text="↩️ Назад к выбору", callback_data=f"nadjiyavase:{uid}:{vase_id}")])
+    await c.answer()
+    return await _edit_message(c.message, "Выбери место появления змей. Супер будет израсходован:", reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
+
+
+@router.callback_query(F.data.startswith("nadjiyavase_super_place:"))
+async def nadjiya_vase_super_place_callback(c: CallbackQuery, db_pool):
+    s = await _get_or_restore_session(c.from_user.id, db_pool)
+    if not s:
+        return await c.answer("Бой не найден.", show_alert=True)
+    _, uid, vase_id, target_id = c.data.split(":")
+    uid, vase_id, target_id = int(uid), int(vase_id), int(target_id)
+    try:
+        _, s = sessions.act(c.from_user.id, uid, vase_id, followup_super_target_id=target_id)
+    except (ValueError, RuntimeError) as exc:
+        return await c.answer(str(exc), show_alert=True)
+    await c.answer("Ваза и супер Наджии применены!")
+    await _update_battle_screen(c.message, db_pool, c.from_user.id, s)
 
 
 @router.callback_query(F.data.startswith("nadjiyasnake:"))
