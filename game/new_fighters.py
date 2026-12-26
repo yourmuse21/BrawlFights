@@ -127,7 +127,9 @@ def execute_defense(b,uid,tid):
     n=a.fighter_name
     t=a if n=="Честер" else _ally(b,a,tid)
     affected=[t.unit_id]; amount=0
-    if n=="Байрон":amount=-b.heal(t.unit_id,7)
+    if n=="Байрон":
+        amount=-b.heal(t.unit_id,7)
+        _stack(t,"byron_heal",7,2,uid)
     elif n=="Лу":
         if any(e.get("kind")=="lou_ice_block_charge" and e.get("source_id")==uid for e in b.delayed_events): raise ValueError("Лу уже заряжает Ледышку.")
         b.delayed_events.append({"kind":"lou_ice_block_charge","source_id":uid,"target_id":t.unit_id,"side":a.side,"remaining_rounds":1,"total_rounds":2})
