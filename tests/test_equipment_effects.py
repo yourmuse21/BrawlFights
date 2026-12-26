@@ -36,6 +36,7 @@ class EquipmentEffectTests(unittest.TestCase):
         white = BattleUnit(
             2, "Вайт", "player", 21, 170, 20, damage_bonus=7,
         )
+        white.effects["white_clouds"].power = 1
         battle.add_unit(attacker)
         battle.add_unit(white)
 
