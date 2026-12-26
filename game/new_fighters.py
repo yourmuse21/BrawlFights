@@ -72,6 +72,8 @@ def execute_attack(b,a,t):
     elif n=="Вольт":
         lvl=a.effects.get("volt_level"); lvl=lvl.power if lvl else 1
         total=b.apply_attack_damage(a.unit_id,t.unit_id,28);hit=[t.unit_id]
+        if lvl>=4:
+            extra=b.apply_attack_damage(a.unit_id,t.unit_id,14);total+=extra
         if lvl>=2:
             rest=[u for u in _enemies(b,a) if u.unit_id!=t.unit_id]
             rest.sort(key=lambda u:(abs(get_row(u.position)-get_row(t.position))+abs(get_column(u.position)-get_column(t.position)),u.position))
@@ -259,8 +261,6 @@ def tick_new_effects(b,unit):
         if e.name in {"byron_poison","nadjiya_poison","chester_poison","snake_poison","byron_heal","vince_heal","white_regen"}:
             e.duration-=1
             if e.duration<=0:unit.effects.pop(key,None)
-    if unit.fighter_name=="Винс" and unit.side=="player" and unit.is_alive:
-        e=unit.effects.get("vince_moths");unit.effects["vince_moths"]=Effect("vince_moths",999,min(20,(e.power if e else 0)+1),unit.unit_id)
     freeze=unit.effects.get("lou_freeze_points")
     if freeze and freeze.power>0:
         if freeze.skip_first_tick:freeze.skip_first_tick=False
@@ -271,6 +271,9 @@ def tick_new_effects(b,unit):
 
 def tick_new_round_effects(b,side):
     if side!="enemy":return
+    for v in b.get_alive_units("player"):
+        if v.fighter_name=="Винс":
+            e=v.effects.get("vince_moths");v.effects["vince_moths"]=Effect("vince_moths",999,min(20,(e.power if e else 0)+1),v.unit_id)
     for snake in list(b.get_alive_units()):
         if snake.is_summon and snake.fighter_name=="Змея Наджии" and snake.side=="player":
             for enemy in list(b.get_alive_units("enemy")):_stack(enemy,"nadjiya_poison",5,2,snake.effects.get("snake_poison").source_id if snake.effects.get("snake_poison") else snake.unit_id)

@@ -655,7 +655,8 @@ def _fighter_action_keyboard(s, unit):
             "Динамайк": "dynamike_super", "Мортис": "mortis_super",
             "Ева": "eve_super", "Фрэнк": "frank_super", "Тик": "tick_super", "Байрон":"byron_super", "Лу":"lou_super", "Наджия":"nadjiya_super", "Винс":"vince_super", "Спайк":"spike_super", "Вольт":"volt_super", "Честер":"chester_super", "Вайт":"white_super", "Айси":"icy_super", "Скай":"sky_super",
         }.get(unit.fighter_name)
-        if super_id and super_id in s.executor.ability_handlers:
+        vince_ready = unit.fighter_name != "Винс" or (unit.effects.get("vince_moths") is not None and unit.effects["vince_moths"].power >= 5)
+        if super_id and super_id in s.executor.ability_handlers and vince_ready:
             rows.append([InlineKeyboardButton(
                 text=f"S: {super_names.get(unit.fighter_name, 'Супер')} ({s.battle.get_team_super_charge()}%)",
                 icon_custom_emoji_id=EMOJI_IDS.get("super"),
@@ -1266,6 +1267,10 @@ async def select_attack(c: CallbackQuery, db_pool):
             )
 
         targets = get_available_targets(s.battle, unit)
+        if unit.fighter_name == "Вайт" and targets:
+            result, s = sessions.act(c.from_user.id, uid, targets[0].unit_id)
+            await c.answer("Облако создано!")
+            return await _update_battle_screen(c.message, db_pool, c.from_user.id, s)
 
         logger.info(
             "SELECT_ATTACK: unit=%s targets=%s",
@@ -1371,8 +1376,13 @@ async def use_super_callback(c: CallbackQuery, db_pool):
         return await c.answer("Этот боец уже не может действовать.", show_alert=True)
     if s.level < 3:
         return await c.answer("Суперспособности откроются с 3-го уровня кампании.", show_alert=True)
-    # Суперы выбирают цель и дополнительные действия автоматически по правилам способности.
-    # Игрок выбирает только бойца, который применяет общий супер.
+    if unit.fighter_name == "Наджия":
+        targets = get_available_targets(s.battle, unit, attack_type="direct")
+        if not targets: return await c.answer("Нет доступных целей для змей.", show_alert=True)
+        rows = [[InlineKeyboardButton(text=f"{u.fighter_name} · {u.current_health}/{u.max_health} HP", callback_data=f"supertarget:{unit_id}:{u.unit_id}")] for u in targets]
+        rows.append([InlineKeyboardButton(text="↩️ Назад к действиям", callback_data=f"actionback:{unit_id}")])
+        await c.answer()
+        return await _edit_message(c.message, "Выбери врага, возле которого появятся змеи:", reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
     await _perform_super(c, db_pool, unit_id, None)
 
 

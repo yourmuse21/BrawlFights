@@ -266,7 +266,7 @@ def advance_delayed_events(battle, basic_only=False, side=None):
                 "robot_boss_rockets_charge",
                 "kaiju_jump_charge",
                 "kaiju_bite_charge",
-                "robot_shooter2_charge",
+                "robot_shooter2_charge", "lou_ice_block_charge",
             }
         ) and (source is None or not source.is_alive):
             continue

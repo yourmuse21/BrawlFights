@@ -19,7 +19,7 @@ def format_battle_board(battle: Battle) -> str:
     for side, prefix in (("player", "P"), ("enemy", "E")):
         side_units = sorted((u for u in units if u.side == side), key=lambda u: (u.position, u.unit_id))
         for index, unit in enumerate(side_units, start=1):
-            portrait = _unit_emoji(unit)
+            portrait = "☃️" if unit.fighter_name == "Снежная турель" else _unit_emoji(unit)
             marker = f"{prefix}{index}"
             skin = f" · {unit.skin_name}" if side == "player" and unit.skin_name != "default" else ""
             shield_parts = []
@@ -32,9 +32,9 @@ def format_battle_board(battle: Battle) -> str:
             state_parts = []
             for key in ("vince_moths", "volt_level", "white_clouds", "chester_bells"):
                 state = unit.effects.get(key)
-                if state: state_parts.append(f"✦ {state.power}" if key == "volt_level" else f"({state.power})")
+                if state: state_parts.append(f"{emoji('volt_level', '✦')} {state.power}" if key == "volt_level" else (f"({state.power}/3)" if key == "white_clouds" else f"({state.power})"))
             freeze = unit.effects.get("lou_freeze_points")
-            if freeze and freeze.power: state_parts.append(f"❄️ ({freeze.power}/8)")
+            if freeze and freeze.power: state_parts.append(f"{emoji('freeze', '❄️')} ({freeze.power}/8)")
             state_text = " " + " ".join(state_parts) if state_parts else ""
             shield_text = f" · {' '.join(shield_parts)}" if shield_parts else ""
             legend.append(f"{marker} — {portrait} {unit.fighter_name}{state_text}{skin}{shield_text}")
