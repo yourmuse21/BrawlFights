@@ -244,10 +244,6 @@ def advance_delayed_events(battle, basic_only=False, side=None):
             remaining.append(event)
             continue
 
-        if event.pop("pause_next_tick", False):
-            remaining.append(event)
-            continue
-
         event["remaining_rounds"] -= 1
         kind = event["kind"]
 
