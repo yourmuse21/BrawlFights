@@ -340,8 +340,6 @@ class Battle:
         import random
         damage = base_damage * 110 // 100 if attacker.rage_active else base_damage
         damage += attacker.damage_bonus
-        sky_bonus = attacker.effects.pop("sky_next_damage", None)
-        if sky_bonus is not None: damage += sky_bonus.power
         mark = target.effects.get("vince_mark")
         if attacker.fighter_name == "Винс" and mark is not None:
             damage = damage * (100 + mark.power) // 100

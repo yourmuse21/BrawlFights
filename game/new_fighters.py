@@ -164,6 +164,7 @@ def execute_defense(b,uid,tid):
         e=t.effects.get("icy_shield");t.effects["icy_shield"]=Effect("icy_shield",999,min(20,(e.power+1) if e else 15),uid)
     elif n=="Скай":
         if t.fighter_name in {"Скай","Айси"}:raise ValueError("Скай не может выбрать себя или Айси.")
+        _step(b,a,t)
         amount=b.apply_damage(t.unit_id,max(1,t.current_health*13//100))
         a.effects["sky_next_damage"]=Effect("sky_next_damage",999,amount,uid)
     else:raise ValueError("Защитная способность не найдена.")
@@ -208,7 +209,7 @@ def create_super(name):
         elif name=="Спайк":
             for e in enemies:
                 d=b.apply_attack_damage(uid,e.unit_id,20);total+=d
-                if d:b.heal(uid,8)
+                b.heal(uid,8)
                 hit.append(e.unit_id)
         elif name=="Вольт":
             if not enemies:raise ValueError("Нет врагов.")

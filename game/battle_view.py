@@ -30,9 +30,12 @@ def format_battle_board(battle: Battle) -> str:
                 elif effect.name == "percent_shield":
                     shield_parts.append(f"{emoji('shield', '🛡️')} −{effect.power}%")
             state_parts = []
-            for key in ("vince_moths", "volt_level", "white_clouds", "chester_bells"):
-                state = unit.effects.get(key)
-                if state: state_parts.append(f"{emoji('volt_level', '✦')} {state.power}" if key == "volt_level" else (f"({state.power}/3)" if key == "white_clouds" else f"({state.power})"))
+            defaults = {"vince_moths":0,"volt_level":1,"white_clouds":0,"chester_bells":1}
+            for key, default in defaults.items():
+                if unit.fighter_name == {"vince_moths":"Винс","volt_level":"Вольт","white_clouds":"Вайт","chester_bells":"Честер"}[key]:
+                    state = unit.effects.get(key)
+                    value = state.power if state else default
+                    state_parts.append(f"{emoji('volt_level', '✦')} {value}" if key == "volt_level" else (f"({value}/3)" if key == "white_clouds" else f"({value})"))
             freeze = unit.effects.get("lou_freeze_points")
             if freeze and freeze.power: state_parts.append(f"{emoji('freeze', '❄️')} ({freeze.power}/8)")
             state_text = " " + " ".join(state_parts) if state_parts else ""
