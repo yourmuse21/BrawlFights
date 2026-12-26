@@ -689,6 +689,7 @@ class Battle:
                 target.effects["damage_boost"] = Effect(
                     "damage_boost", 1, 15, source.unit_id, True
                 )
+        return automatic_action
 
     def _on_unit_defeated(self, unit: BattleUnit) -> None:
         # Пассивка «Грязный взрыв» робота в мусорке: при его смерти
