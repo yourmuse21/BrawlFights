@@ -378,6 +378,8 @@ class Battle:
             return 0
 
         self.last_attacker_id = attacker_id
+        if attacker.side == "enemy" and target.side == "player":
+            self.last_enemy_attacker_id = attacker_id
         actual = self.apply_damage(target_id, damage)
         if actual > 0 and attacker.is_alive:
             clouds = target.effects.get("white_clouds")
