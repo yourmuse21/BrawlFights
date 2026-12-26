@@ -385,7 +385,9 @@ class Battle:
             clouds = target.effects.get("white_clouds")
             if clouds is not None and clouds.power > 0:
                 clouds.power -= 1
-                self.apply_damage(attacker_id, 28)
+                # Уникальная атака Вайта отражает базовые 28 + бонус его оружия.
+                # Остальные эффекты отражения продолжают наносить фиксированный урон.
+                self.apply_damage(attacker_id, 28 + target.damage_bonus)
                 if clouds.power <= 0: target.effects.pop("white_clouds", None)
             if target.fighter_name == "Вайт" and target.current_health * 2 < target.max_health and "white_passive_used" not in target.effects:
                 import random
