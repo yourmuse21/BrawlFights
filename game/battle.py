@@ -676,7 +676,7 @@ class Battle:
                     if effect.name == "skin_charge_dynamike":
                         delayed_activations.append((unit.unit_id, effect.power))
         from game.new_fighters import tick_new_round_effects
-        tick_new_round_effects(self, side)
+        automatic_action = tick_new_round_effects(self, side)
         # Активируем отложенные эффекты после уменьшения всех длительностей,
         # чтобы щит и усиление не теряли ход из-за порядка клеток на поле.
         for source_id, target_id in delayed_activations:
