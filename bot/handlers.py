@@ -1183,8 +1183,8 @@ async def _edit_message(message: Message, text: str, reply_markup=None):
         if "entity_text_invalid" in error and has_custom_emoji(text):
             # Невалидный/недоступный custom emoji не должен ломать весь экран боя.
             fallback_text = re.sub(
-                r'<tg-emoji\\b[^>]*>(.*?)</tg-emoji>',
-                r'\\1',
+                r'<tg-emoji\b[^>]*>(.*?)</tg-emoji>',
+                r'\1',
                 text,
                 flags=re.DOTALL,
             )
