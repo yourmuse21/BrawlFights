@@ -164,6 +164,58 @@ class BattleSessions:
         self.sessions[user_id]=BattleSession(user_id,level,battle,turns,executor,EnemyAI())
         return self.sessions[user_id]
 
+    def create_sandbox_empty(self, user_id):
+        """Создаёт пустое изолированное поле 5×5 для ручной расстановки."""
+        battle = Battle(tutorial=False)
+        battle.campaign_level = 3
+        battle.super_charge_per_attack = 9
+        battle.reset_team_super_charge(100)
+        turns = TurnManager(battle)
+        executor = ActionExecutor(battle, turns)
+        register_core_abilities(executor, {
+            "shelly_super": 70, "shelly_splash": 35,
+            "el_primo_super": 55, "piper_super": 55,
+            "poco_heal_amount": 95, "mortis_super": 50,
+            "frank_super": 105, "frank_stun_duration": 2,
+        })
+        register_defensive_abilities(executor)
+        register_new_fighters(executor)
+        session = BattleSession(user_id, 3, battle, turns, executor, EnemyAI(),
+                                placement_complete=True, mode="sandbox")
+        self.sessions[user_id] = session
+        return session
+
+    def add_sandbox_unit(self, side, choice, position):
+        """Добавляет выбранного бойца или противника в заданную клетку."""
+        from game.campaign import ENEMY_STATS
+        if side not in {"player", "enemy"}:
+            raise ValueError("Неизвестная сторона.")
+        position = int(position)
+        if not 1 <= position <= 25:
+            raise ValueError("Клетка должна находиться в пределах поля 1–25.")
+        if self.battle.get_unit_at(position) is not None:
+            raise ValueError("Эта клетка уже занята.")
+        if side == "player":
+            if not isinstance(choice, dict) or not choice.get("name"):
+                raise ValueError("Не удалось определить бойца.")
+            name = str(choice["name"])
+            unit_id = max((u.unit_id for u in self.battle.units.values() if u.side == "player"), default=0) + 1
+            unit = BattleUnit(unit_id, name, "player", position,
+                              int(choice["base_health"]), int(choice["base_attack"]),
+                              skin_name=str(choice.get("active_skin_name") or "default"))
+        else:
+            name = str(choice)
+            stats = ENEMY_STATS.get(name)
+            if stats is None:
+                raise ValueError("Такого противника нет в каталоге.")
+            unit_id = max((u.unit_id for u in self.battle.units.values() if u.side == "enemy"), default=100) + 1
+            unit = BattleUnit(unit_id, name, "enemy", position,
+                              int(stats["health"]), int(stats["attack"]),
+                              attack_hits=int(stats.get("attack_hits", 1)))
+        self.battle.add_unit(unit)
+        self.battle.reset_team_super_charge(100)
+        return unit
+
     def create_sandbox(self, user_id, fighter, enemy):
         """Создаёт изолированный тестовый бой: один выбранный боец против одного врага."""
         from game.campaign import ENEMY_STATS
