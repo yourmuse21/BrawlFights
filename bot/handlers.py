@@ -187,9 +187,9 @@ async def sandbox_add_unit(c: CallbackQuery, db_pool):
                 row = await conn.fetchrow("SELECT name, base_health, base_attack FROM fighters WHERE name=$1", name)
             if row is None:
                 return await c.answer("Боец не найден в каталоге.", show_alert=True)
-            s.add_sandbox_unit("player", dict(row), position)
+            sessions.add_sandbox_unit(c.from_user.id, "player", dict(row), position)
         elif kind == "enemy":
-            s.add_sandbox_unit("enemy", setup["enemies"][index], position)
+            sessions.add_sandbox_unit(c.from_user.id, "enemy", setup["enemies"][index], position)
         else:
             raise ValueError("Неизвестный тип участника.")
     except (ValueError, IndexError, KeyError) as exc:
