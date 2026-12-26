@@ -4,6 +4,7 @@ from aiogram.filters import CommandStart, Command
 from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton
 from aiogram.exceptions import TelegramBadRequest
 from html import escape
+import re
 from database.queries import (register_player,get_player,get_tutorial_progress,set_tutorial_step,
     complete_tutorial,get_owned_fighters,get_campaign_progress,complete_campaign_level,
     purchase_fighter,InsufficientFundsError,get_team,set_team_slot,clear_team_slot,get_equipment,equip_item,upgrade_equipment,record_campaign_win,get_daily_stats,get_pending_campaign_starr_drops,get_pending_daily_starr_drops,open_campaign_starr_drop,get_team_battle_stats,get_skin_catalog,get_fighter_skin_options,purchase_skin,set_active_skin,save_active_battle,load_active_battle,delete_active_battle,get_inventory,reset_player_progress,grant_lucky_starr_drop,add_currency,get_shop_fighters,exchange_currency,purchase_starr_drop,grant_fighter)
@@ -1169,15 +1170,29 @@ async def _get_or_restore_session(user_id, db_pool):
 
 
 async def _edit_message(message: Message, text: str, reply_markup=None):
-    """Редактирует существующее сообщение; игнорирует только отсутствие изменений."""
+    """Редактирует сообщение; при отклонении Premium Emoji повторяет без них."""
     try:
         if has_custom_emoji(text):
             await message.edit_text(text, reply_markup=reply_markup, parse_mode="HTML")
         else:
             await message.edit_text(text, reply_markup=reply_markup)
     except TelegramBadRequest as exc:
-        if "message is not modified" not in str(exc).lower():
-            raise
+        error = str(exc).lower()
+        if "message is not modified" in error:
+            return
+        if "entity_text_invalid" in error and has_custom_emoji(text):
+            # Невалидный/недоступный custom emoji не должен ломать весь экран боя.
+            fallback_text = re.sub(
+                r'<tg-emoji\\b[^>]*>(.*?)</tg-emoji>',
+                r'\\1',
+                text,
+                flags=re.DOTALL,
+            )
+            await message.edit_text(
+                fallback_text, reply_markup=reply_markup, parse_mode="HTML"
+            )
+            return
+        raise
 
 
 async def _show_battle_result(message: Message, text: str):
