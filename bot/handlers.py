@@ -2075,6 +2075,12 @@ async def battle_cancel_confirm(c: CallbackQuery, db_pool):
     if s.battle.is_finished or s.completion_result:
         return await c.answer("Завершённый бой нельзя отменить.", show_alert=True)
 
+    if getattr(s, "mode", "") == "sandbox":
+        sessions.remove(c.from_user.id)
+        await c.answer("Песочница закрыта.")
+        await _edit_message(c.message, "🧪 Песочница закрыта. Отправь /sandbox, чтобы начать новый тест.")
+        return
+
     cancel_result = await _cancel_active_battle(c.from_user.id, db_pool)
     if cancel_result == "finished":
         return await c.answer("Завершённый бой нельзя отменить.", show_alert=True)
