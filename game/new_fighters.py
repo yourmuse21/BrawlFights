@@ -107,7 +107,8 @@ def execute_attack(b,a,t):
             roll=random.random()
             steps,damage,freeze=(1,26,0) if roll<.45 else ((1,31,0) if roll<.80 else (2,45,1))
         for _ in range(steps):_step(b,a,t)
-        total=b.apply_attack_damage(a.unit_id,t.unit_id,damage)
+        bonus=a.effects.pop("sky_next_damage",None)
+        total=b.apply_attack_damage(a.unit_id,t.unit_id,damage+(bonus.power if bonus else 0))
         if freeze:_freeze(b,a,t,freeze)
         hit=[a.unit_id,t.unit_id]
     return _result(a,t.unit_id,total,hit)
