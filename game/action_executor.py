@@ -129,6 +129,14 @@ class ActionExecutor:
                 "Дождись её автоматического выполнения."
             )
 
+        if action.followup_ability_id:
+            if unit.fighter_name != "Наджия" or action.kind != "attack":
+                raise ValueError("Эта связка доступна только для атаки Наджии.")
+            if action.followup_ability_id not in self.ability_handlers:
+                raise ValueError("Супер Наджии не подключён.")
+            if "silence" in unit.effects or self.battle.get_team_super_charge() < 100:
+                raise ValueError("Супер Наджии сейчас недоступен.")
+
         if self.turn_manager.try_skip_stunned_unit(unit.unit_id):
             # Многоходовая обычная атака не продвигается, если боец пропустил
             # собственный ход из-за оглушения.
