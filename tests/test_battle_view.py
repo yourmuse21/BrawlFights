@@ -64,6 +64,39 @@ class BattleViewTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             format_battle_board(battle)
 
+    def test_white_cloud_counter_and_reflect_value_are_visible(self):
+        battle = Battle()
+        white = BattleUnit(1, "Вайт", "player", 21, 170, 20)
+        white.effects["white_clouds"].power = 1
+        battle.add_unit(white)
+
+        board = format_battle_board(battle)
+
+        self.assertIn("☁️ (1/3)", board)
+        self.assertIn('emoji-id="5235783936637971148"', board)
+        self.assertIn("(28)", board)
+
+    def test_vince_moth_counter_is_visible_next_to_name(self):
+        battle = Battle()
+        vince = BattleUnit(1, "Винс", "player", 21, 230, 20)
+        vince.effects["vince_moths"].power = 7
+        battle.add_unit(vince)
+
+        board = format_battle_board(battle)
+
+        self.assertIn("Винс 🦋 (7)", board)
+
+    def test_volt_level_is_visible_next_to_name(self):
+        battle = Battle()
+        volt = BattleUnit(1, "Вольт", "player", 21, 240, 20)
+        volt.effects["volt_level"].power = 3
+        battle.add_unit(volt)
+
+        board = format_battle_board(battle)
+
+        self.assertIn('emoji-id="5294425646276062725"', board)
+        self.assertIn("(3)", board)
+
 
 if __name__ == "__main__":
     unittest.main()
