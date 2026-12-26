@@ -99,9 +99,9 @@ def create_defensive_handler(fighter_name):
 
         if skin == "Звёздная Шелли":
             _, target = _ally_target(battle, unit_id, target_id)
-            target.effects["flat_shield"] = Effect(
-                "flat_shield", 2, 23, actor.unit_id, True, max_power=23
-            )
+            battle._apply_effect(target.unit_id, Effect(
+                "flat_shield", 99, 13, actor.unit_id, True, max_power=13
+            ))
             return _result(unit_id, [target.unit_id])
 
         if skin == "Эль Рудо Примо":
