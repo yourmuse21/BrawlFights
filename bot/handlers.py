@@ -1295,13 +1295,18 @@ async def _update_battle_screen(message: Message, db_pool, user_id: int, s, extr
         if drops:
             extra_text = (extra_text + "\n\n" if extra_text else "") + f"🎁 Получено Starr Drop: ×{drops}! Открой раздел «Награды»."
     if getattr(s, "mode", "campaign") == "sandbox":
+        # В песочнице уничтожение одной из сторон не закрывает редактор:
+        # можно добавить новых участников и продолжить проверку.
         if s.battle.is_finished:
-            await _edit_message(message, _battle_text(s) + "\n\n🧪 Тестовый бой завершён. Отправь /sandbox, чтобы выбрать новую пару.", reply_markup=None)
-            return
+            s.battle.is_finished = False
+            s.battle.winner = None
+            s.turns.current_side = "player"
+            s.turns.acted_unit_ids.clear()
+            extra_text = (extra_text + "\n\n" if extra_text else "") + "🧪 Сторона уничтожена. Поле осталось доступно для дальнейших тестов."
         text = _battle_text(s)
         if extra_text:
             text += "\n\n" + extra_text
-        text += "\n\nТвой ход:"
+        text += "\n\nНажми пустую клетку, чтобы добавить участника, или выбери бойца на поле."
         await _edit_message(message, text, reply_markup=_battle_keyboard(s))
         return
     if s.battle.is_finished:
