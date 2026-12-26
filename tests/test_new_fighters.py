@@ -114,3 +114,20 @@ def test_chester_joker_flat_attack_bonus_applies_to_chester(monkeypatch):
     assert chester.effects["chester_flat_damage"].power == 20
     assert "chester_flat_damage" not in ally.effects
     assert battle.apply_attack_damage(chester.unit_id, enemy.unit_id, 10) == 30
+
+
+
+def test_lou_ice_block_resolves_on_the_tick_that_completes_two_of_two():
+    from game.abilities import advance_delayed_events
+    battle, lou, ally, _ = make_battle("Лу", 225)
+    execute_defense(battle, lou.unit_id, ally.unit_id)
+
+    event = next(e for e in battle.delayed_events if e["kind"] == "lou_ice_block_charge")
+    assert event["remaining_rounds"] == 1
+    assert event["total_rounds"] == 2
+
+    resolved = advance_delayed_events(battle, side="player")
+
+    assert not battle.delayed_events
+    assert ally.effects["lou_ice_block_shield"].power == 100
+    assert any(item.get("charge_name") == "Ледышки" for item in resolved)
