@@ -45,7 +45,8 @@ def execute_attack(b,a,t,secondary_target_id=None):
         return _result(a,a.unit_id,0,[a.unit_id])
     if t is None or not t.is_alive or t.side==a.side: raise ValueError("Выбери живого противника.")
     if n=="Байрон":
-        _stack(t,"byron_poison",7,3,a.unit_id); hit=[t.unit_id]
+        total+=b.apply_attack_damage(a.unit_id,t.unit_id,7)
+        _stack(t,"byron_poison",7,2,a.unit_id); hit=[t.unit_id]
     elif n=="Лу":
         for _ in range(3):
             if not t.is_alive:break
@@ -126,7 +127,7 @@ def execute_defense(b,uid,tid):
     n=a.fighter_name
     t=a if n=="Честер" else _ally(b,a,tid)
     affected=[t.unit_id]; amount=0
-    if n=="Байрон":_stack(t,"byron_heal",7,3,uid)
+    if n=="Байрон":amount=-b.heal(t.unit_id,7)
     elif n=="Лу":
         if any(e.get("kind")=="lou_ice_block_charge" and e.get("source_id")==uid for e in b.delayed_events): raise ValueError("Лу уже заряжает Ледышку.")
         b.delayed_events.append({"kind":"lou_ice_block_charge","source_id":uid,"target_id":t.unit_id,"side":a.side,"remaining_rounds":1,"total_rounds":2})
@@ -168,9 +169,17 @@ def execute_defense(b,uid,tid):
         t.effects["percent_shield"]=Effect("percent_shield",2,10,uid,True)
     elif n=="Айси":
         e=t.effects.get("icy_shield")
+        if e is None:
+            current_add = maximum_add = 15
+            current = maximum = 15
+        else:
+            # Повторный щит добавляет к текущей и максимальной прочности
+            # предыдущий максимум + 1: 3/15 превращается в 19/31.
+            current_add = maximum_add = (e.max_power if e.max_power is not None else e.power) + 1
+            current = e.power + current_add
+            maximum = (e.max_power if e.max_power is not None else e.power) + maximum_add
         t.effects["icy_shield"]=Effect(
-            "icy_shield", 999, min(20, (e.power + 1) if e else 15),
-            uid, max_power=20,
+            "icy_shield", 999, current, uid, max_power=maximum,
         )
     elif n=="Скай":
         if t.fighter_name in {"Скай","Айси"}:raise ValueError("Скай не может выбрать себя или Айси.")
@@ -286,16 +295,29 @@ def tick_new_round_effects(b,side):
     if side=="player":
         turrets=[u for u in b.get_alive_units() if u.is_summon and u.fighter_name=="Снежная турель"]
         target=b.get_unit(getattr(b,"last_enemy_attacker_id",None))
-        if target is not None and target.is_alive and target.side=="enemy":
+        if target is not None and target.is_alive and target.side=="enemy" and turrets:
             owners=[u for u in b.get_alive_units("player") if u.fighter_name=="Айси"]
+            total_damage=0
+            affected=[]
+            first_turret=turrets[0]
             for turret in turrets:
                 if not target.is_alive:
                     break
-                b.apply_attack_damage(turret.unit_id,target.unit_id,14)
+                dealt=b.apply_attack_damage(turret.unit_id,target.unit_id,14)
+                total_damage+=dealt
+                if dealt>0 and target.unit_id not in affected:
+                    affected.append(target.unit_id)
                 if target.is_alive and owners and random.random()<.25:
                     _freeze(b,owners[0],target,2)
-        return
-    if side!="enemy":return
+            if total_damage or affected:
+                return {
+                    "unit_id": first_turret.unit_id, "kind": "attack",
+                    "target_id": target.unit_id, "damage": total_damage,
+                    "affected_target_ids": affected, "skipped": False,
+                    "shield_applied": False, "turret_attack": True,
+                }
+        return None
+    if side!="enemy":return None
     for v in b.get_alive_units("player"):
         if v.fighter_name=="Винс":
             e=v.effects.get("vince_moths");v.effects["vince_moths"]=Effect("vince_moths",999,min(20,(e.power if e else 0)+1),v.unit_id)

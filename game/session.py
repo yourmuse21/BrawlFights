@@ -938,7 +938,7 @@ class BattleSessions:
 
         if enemy_phase_started and not b.is_finished:
             # При возвращении хода игроку продвигаются только его таймеры.
-            b.tick_round_effects("player")
+            automatic_action = b.tick_round_effects("player")
             resolved_charges = advance_delayed_events(b, side="player")
             if resolved_charges:
                 s.last_action = resolved_charges[-1]
@@ -949,6 +949,10 @@ class BattleSessions:
                     source = b.get_unit(int(source_id)) if source_id is not None else None
                     if source is not None and source.side == "player" and t.current_side == "player":
                         t.acted_unit_ids.add(source.unit_id)
+            # Турель — автоматическое действие на границе хода; явно показываем
+            # её выстрел в строке «Последнее действие» боевого сообщения.
+            if automatic_action is not None:
+                s.last_action = automatic_action
 
             # Заряжаемая базовая атака занимает действие не только в момент
             # запуска, но и в следующий ход подготовки. Автоматически

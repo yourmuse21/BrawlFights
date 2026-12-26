@@ -659,7 +659,7 @@ class Battle:
 
         return damage_results
 
-    def tick_round_effects(self, side: Side = "player") -> None:
+    def tick_round_effects(self, side: Side = "player") -> dict | None:
         """Уменьшает длительность раундовых эффектов после фазы противников."""
         delayed_activations = []
         for unit in self.get_alive_units(side):
@@ -676,7 +676,7 @@ class Battle:
                     if effect.name == "skin_charge_dynamike":
                         delayed_activations.append((unit.unit_id, effect.power))
         from game.new_fighters import tick_new_round_effects
-        tick_new_round_effects(self, side)
+        automatic_action = tick_new_round_effects(self, side)
         # Активируем отложенные эффекты после уменьшения всех длительностей,
         # чтобы щит и усиление не теряли ход из-за порядка клеток на поле.
         for source_id, target_id in delayed_activations:
@@ -689,6 +689,7 @@ class Battle:
                 target.effects["damage_boost"] = Effect(
                     "damage_boost", 1, 15, source.unit_id, True
                 )
+        return automatic_action
 
     def _on_unit_defeated(self, unit: BattleUnit) -> None:
         # Пассивка «Грязный взрыв» робота в мусорке: при его смерти
