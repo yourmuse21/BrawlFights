@@ -45,7 +45,8 @@ def execute_attack(b,a,t,secondary_target_id=None):
         return _result(a,a.unit_id,0,[a.unit_id])
     if t is None or not t.is_alive or t.side==a.side: raise ValueError("Выбери живого противника.")
     if n=="Байрон":
-        _stack(t,"byron_poison",7,3,a.unit_id); hit=[t.unit_id]
+        total+=b.apply_attack_damage(a.unit_id,t.unit_id,7)
+        _stack(t,"byron_poison",7,2,a.unit_id); hit=[t.unit_id]
     elif n=="Лу":
         for _ in range(3):
             if not t.is_alive:break
