@@ -114,6 +114,9 @@ class Battle:
         self.lucky_drop_earned: bool = False
         self.delayed_events: list[dict] = []
         self.last_attacker_id: int | None = None
+        # Последний противник, который реально атаковал бойца нашей стороны.
+        # Используется турелью Айси в начале следующей фазы игрока.
+        self.last_enemy_attacker_id: int | None = None
         # Endless mode suppresses the normal victory condition when a wave is cleared.
         self.endless_mode: bool = False
 
@@ -375,6 +378,8 @@ class Battle:
             return 0
 
         self.last_attacker_id = attacker_id
+        if attacker.side == "enemy" and target.side == "player":
+            self.last_enemy_attacker_id = attacker_id
         actual = self.apply_damage(target_id, damage)
         if actual > 0 and attacker.is_alive:
             clouds = target.effects.get("white_clouds")
@@ -629,7 +634,7 @@ class Battle:
 
             # Поглощающий щит теряет 25% максимальной прочности
             # после каждого хода своего владельца и живёт, пока не исчерпан.
-            if effect.name == "flat_shield":
+            if effect.name in {"flat_shield", "icy_shield"}:
                 decay = max(1, ((effect.max_power or effect.power) * 25 + 99) // 100)
                 effect.power = max(0, effect.power - decay)
                 if effect.power <= 0:

@@ -116,6 +116,9 @@ def emoji(name: str, fallback: str = "⭐") -> str:
     return f'<tg-emoji emoji-id="{value}">{escape(fallback)}</tg-emoji>' if value else escape(fallback)
 
 def fighter_emoji(name: str, fallback: str = "👤", skin_name: str | None = None) -> str:
+    # Турель Айси использует обычный Telegram emoji, не Premium Emoji.
+    if name == "Снежная турель":
+        return "⛄"
     key = SKIN_EMOJI.get(skin_name or "") or FIGHTER_EMOJI.get(name, "")
     if name == "Тик" and skin_name and "без головы" in skin_name.lower():
         key = "tick_headless"

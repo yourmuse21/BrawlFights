@@ -406,6 +406,7 @@ class BattleSessions:
             "roborrubka_bosses_spawned": s.roborrubka_bosses_spawned,
             "delayed_events": b.delayed_events,
             "last_attacker_id": getattr(b, "last_attacker_id", None),
+            "last_enemy_attacker_id": getattr(b, "last_enemy_attacker_id", None),
             "units": [{
                 "unit_id": u.unit_id, "fighter_name": u.fighter_name,
                 "side": u.side, "position": u.position,
@@ -452,6 +453,7 @@ class BattleSessions:
         battle.lucky_drop_earned = bool(data.get("lucky_drop_earned", False))
         battle.delayed_events = list(data.get("delayed_events", []))
         battle.last_attacker_id = data.get("last_attacker_id")
+        battle.last_enemy_attacker_id = data.get("last_enemy_attacker_id")
         battle.special_turn_limits = {int(k): int(v) for k, v in data.get("special_turn_limits", {}).items()}
         battle.unit_action_counts = {int(k): int(v) for k, v in data.get("unit_action_counts", {}).items()}
         old_formation = int(data.get("formation_version", 1)) < 2
