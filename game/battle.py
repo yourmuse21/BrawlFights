@@ -600,7 +600,7 @@ class Battle:
             # Поглощающий щит теряет 25% максимальной прочности
             # после каждого хода своего владельца и живёт, пока не исчерпан.
             if effect.name == "flat_shield":
-                decay = max(1, (effect.max_power or effect.power) * 25 // 100)
+                decay = max(1, ((effect.max_power or effect.power) * 25 + 99) // 100)
                 effect.power = max(0, effect.power - decay)
                 if effect.power <= 0:
                     del unit.effects[effect_name]
