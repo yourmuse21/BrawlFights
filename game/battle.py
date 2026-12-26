@@ -520,10 +520,12 @@ class Battle:
             if ally.side == "player":
                 ally.super_charge = self.team_super_charge
 
-    def apply_stun(self, target_id: int, duration: int = 1) -> bool:
+    def apply_stun(
+        self, target_id: int, duration: int = 1, source_id: int | None = None
+    ) -> bool:
         return self._apply_effect(
             target_id,
-            Effect(name="stun", duration=duration),
+            Effect(name="stun", duration=duration, source_id=source_id),
         )
 
     def apply_poison(
@@ -666,6 +668,12 @@ class Battle:
                 effect.duration -= 1
                 if effect.duration <= 0:
                     del unit.effects[key]
+                    # Оглушение от «Ледышки» существует ровно пока действует
+                    # связанный с ним щит. Не трогаем оглушение от иных источников.
+                    if key == "lou_ice_block_shield":
+                        stun = unit.effects.get("stun")
+                        if stun is not None and stun.source_id == effect.source_id:
+                            unit.effects.pop("stun", None)
                     if effect.name == "skin_charge_dynamike":
                         delayed_activations.append((unit.unit_id, effect.power))
         # Поглощающие щиты союзников теряют 25% максимальной прочности
