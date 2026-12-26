@@ -13,13 +13,42 @@ def make_battle(name, hp=200, attack=20):
     return battle, actor, ally, enemy
 
 
-def test_byron_poison_stacks_as_separate_three_turn_effects():
+def test_byron_attack_deals_immediate_damage_then_two_poison_ticks():
     battle, byron, _, enemy = make_battle("Байрон", 175)
-    execute_attack(battle, byron, enemy)
-    execute_attack(battle, byron, enemy)
-    effects = [e for e in enemy.effects.values() if e.name == "byron_poison"]
-    assert len(effects) == 2
-    assert all(e.power == 7 and e.duration == 3 for e in effects)
+    before = enemy.current_health
+
+    result = execute_attack(battle, byron, enemy)
+    assert result.damage == 7
+    assert enemy.current_health == before - 7
+
+    effect = next(e for e in enemy.effects.values() if e.name == "byron_poison")
+    assert effect.power == 7
+    assert effect.duration == 2
+
+    battle.tick_effects(enemy.unit_id)
+    assert enemy.current_health == before - 14
+    assert effect.duration == 1
+
+    battle.tick_effects(enemy.unit_id)
+    assert enemy.current_health == before - 21
+    assert not any(e.name == "byron_poison" for e in enemy.effects.values())
+
+    battle.tick_effects(enemy.unit_id)
+    assert enemy.current_health == before - 21
+
+
+def test_byron_defense_heals_immediately_without_regeneration_ticks():
+    battle, byron, ally, _ = make_battle("Байрон", 175)
+    ally.current_health = 50
+
+    result = execute_defense(battle, byron.unit_id, ally.unit_id)
+    assert result.damage == -7
+    assert ally.current_health == 57
+    assert not any(e.name == "byron_heal" for e in ally.effects.values())
+
+    battle.tick_effects(ally.unit_id)
+    battle.tick_effects(ally.unit_id)
+    assert ally.current_health == 57
 
 
 def test_lou_three_hits_add_three_freeze_points():
@@ -133,7 +162,7 @@ def test_lou_ice_block_resolves_on_the_tick_that_completes_two_of_two():
     assert any(item.get("charge_name") == "Ледышки" for item in resolved)
 
 
-def test_icy_shield_is_displayed_as_absorbing_durability():
+def test_icy_shield_starts_at_15_and_stacks_current_and_maximum():
     from game.effect_display import format_effect_status
 
     battle, icy, ally, _ = make_battle("Айси", 190)
@@ -141,8 +170,17 @@ def test_icy_shield_is_displayed_as_absorbing_durability():
 
     shield = ally.effects["icy_shield"]
     assert shield.power == 15
-    assert shield.max_power == 20
-    assert "(15/20)" in format_effect_status(shield)
+    assert shield.max_power == 15
+    assert "(15/15)" in format_effect_status(shield)
+
+    # После потери 12 единиц прочности повторное наложение добавляет
+    # 16 к текущей и максимальной прочности: 3/15 -> 19/31.
+    shield.power = 3
+    execute_defense(battle, icy.unit_id, ally.unit_id)
+    shield = ally.effects["icy_shield"]
+    assert shield.power == 19
+    assert shield.max_power == 31
+    assert "(19/31)" in format_effect_status(shield)
 
 
 def test_icy_turret_uses_standard_snowman_emoji():
@@ -167,7 +205,12 @@ def test_icy_turret_hits_last_enemy_attacker_at_start_of_player_turn():
     assert last_attacker.current_health == attacker_before
 
     # После завершения вражеской фазы турель стреляет в последнего нападавшего.
-    tick_new_round_effects(battle, "player")
+    action = battle.tick_round_effects("player")
     assert last_attacker.current_health == attacker_before - 14
     assert first_enemy.current_health == first_before
     assert turret.is_alive
+    assert action is not None
+    assert action["unit_id"] == turret.unit_id
+    assert action["kind"] == "attack"
+    assert action["turret_attack"] is True
+    assert action["damage"] == 14
