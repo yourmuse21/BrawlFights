@@ -43,7 +43,7 @@ def test_white_cloud_reflects_damage_and_consumes_one_cloud():
     execute_attack(battle, white, enemy)
     before = enemy.current_health
     battle.apply_attack_damage(enemy.unit_id, white.unit_id, 10)
-    assert white.effects["white_clouds"].power == 0
+    assert "white_clouds" not in white.effects
     assert enemy.current_health == before - 28
 
 

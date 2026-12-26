@@ -1379,7 +1379,7 @@ async def use_super_callback(c: CallbackQuery, db_pool):
     if unit.fighter_name == "Наджия":
         targets = get_available_targets(s.battle, unit, attack_type="direct")
         if not targets: return await c.answer("Нет доступных целей для змей.", show_alert=True)
-        rows = [[InlineKeyboardButton(text=f"{u.fighter_name} · {u.current_health}/{u.max_health} HP", callback_data=f"supertarget:{unit_id}:{u.unit_id}")] for u in targets]
+        rows = [[InlineKeyboardButton(text=f"{u.fighter_name} · {u.current_health}/{u.max_health} HP", callback_data=f"nadjiyasuper:{unit_id}:{u.unit_id}")] for u in targets]
         rows.append([InlineKeyboardButton(text="↩️ Назад к действиям", callback_data=f"actionback:{unit_id}")])
         await c.answer()
         return await _edit_message(c.message, "Выбери врага, возле которого появятся змеи:", reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
@@ -1402,6 +1402,12 @@ async def _perform_super(c: CallbackQuery, db_pool, unit_id: int, target_id: int
 
 @router.callback_query(F.data.startswith("supertarget:"))
 async def super_target_callback(c: CallbackQuery, db_pool):
+    _, uid, tid = c.data.split(":")
+    await _perform_super(c, db_pool, int(uid), int(tid))
+
+
+@router.callback_query(F.data.startswith("nadjiyasuper:"))
+async def nadjiya_super_target_callback(c: CallbackQuery, db_pool):
     _, uid, tid = c.data.split(":")
     await _perform_super(c, db_pool, int(uid), int(tid))
 
