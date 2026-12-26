@@ -295,16 +295,29 @@ def tick_new_round_effects(b,side):
     if side=="player":
         turrets=[u for u in b.get_alive_units() if u.is_summon and u.fighter_name=="Снежная турель"]
         target=b.get_unit(getattr(b,"last_enemy_attacker_id",None))
-        if target is not None and target.is_alive and target.side=="enemy":
+        if target is not None and target.is_alive and target.side=="enemy" and turrets:
             owners=[u for u in b.get_alive_units("player") if u.fighter_name=="Айси"]
+            total_damage=0
+            affected=[]
+            first_turret=turrets[0]
             for turret in turrets:
                 if not target.is_alive:
                     break
-                b.apply_attack_damage(turret.unit_id,target.unit_id,14)
+                dealt=b.apply_attack_damage(turret.unit_id,target.unit_id,14)
+                total_damage+=dealt
+                if dealt>0 and target.unit_id not in affected:
+                    affected.append(target.unit_id)
                 if target.is_alive and owners and random.random()<.25:
                     _freeze(b,owners[0],target,2)
-        return
-    if side!="enemy":return
+            if total_damage or affected:
+                return {
+                    "unit_id": first_turret.unit_id, "kind": "attack",
+                    "target_id": target.unit_id, "damage": total_damage,
+                    "affected_target_ids": affected, "skipped": False,
+                    "shield_applied": False, "turret_attack": True,
+                }
+        return None
+    if side!="enemy":return None
     for v in b.get_alive_units("player"):
         if v.fighter_name=="Винс":
             e=v.effects.get("vince_moths");v.effects["vince_moths"]=Effect("vince_moths",999,min(20,(e.power if e else 0)+1),v.unit_id)
