@@ -97,7 +97,10 @@ def execute_attack(b,a,t,secondary_target_id=None):
             if random.random()<.10:_freeze(b,a,t,1)
         if any(e.name in {"percent_shield","flat_shield","icy_shield"} for e in t.effects.values()):
             sh=t.effects.get("icy_shield")
-            t.effects["icy_shield"]=Effect("icy_shield",999,min(20,(sh.power if sh else 0)+1),a.unit_id)
+            t.effects["icy_shield"]=Effect(
+                "icy_shield", 999, min(20, (sh.power if sh else 0) + 1),
+                a.unit_id, max_power=20,
+            )
         hit=[t.unit_id]
     elif n=="Скай":
         rink=a.effects.get("sky_rink")
