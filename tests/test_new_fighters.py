@@ -125,6 +125,7 @@ def test_vince_super_requires_five_moths_and_marks_targets():
     assert enemy.effects["vince_mark"].power == 15
     assert enemy.effects["vince_mark"].duration == 3
     assert enemy.unit_id in result.affected_target_ids
+    assert vince.effects["vince_moths"].power == 5  # Супер не расходует мотыльков.
 
 
 def test_white_cloud_reflects_damage_and_consumes_one_cloud():
