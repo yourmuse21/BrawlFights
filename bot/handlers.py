@@ -1769,14 +1769,8 @@ async def use_super_callback(c: CallbackQuery, db_pool):
         return await c.answer("Этот боец уже не может действовать.", show_alert=True)
     if s.level < 3:
         return await c.answer("Суперспособности откроются с 3-го уровня кампании.", show_alert=True)
-    if unit.fighter_name == "Наджия":
-        targets = get_available_targets(s.battle, unit, attack_type="direct")
-        if not targets: return await c.answer("Нет доступных целей для змей.", show_alert=True)
-        rows = [[InlineKeyboardButton(text=f"{u.fighter_name} · {u.current_health}/{u.max_health} HP", callback_data=f"nadjiyasuper:{unit_id}:{u.unit_id}")] for u in targets]
-        rows.append([InlineKeyboardButton(text="Перед Наджией", callback_data=f"nadjiyasuper:{unit_id}:0")])
-        rows.append([InlineKeyboardButton(text="↩️ Назад к действиям", callback_data=f"actionback:{unit_id}")])
-        await c.answer()
-        return await _edit_message(c.message, "Выбери место появления змей:", reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
+    # У Наджии место призыва определяется автоматически: перед ней
+    # либо в точке попадания последней вазы.
     await _perform_super(c, db_pool, unit_id, None)
 
 
@@ -1802,8 +1796,9 @@ async def super_target_callback(c: CallbackQuery, db_pool):
 
 @router.callback_query(F.data.startswith("nadjiyasuper:"))
 async def nadjiya_super_target_callback(c: CallbackQuery, db_pool):
-    _, uid, tid = c.data.split(":")
-    await _perform_super(c, db_pool, int(uid), int(tid))
+    # Старые кнопки тоже не должны позволять вручную выбирать точку призыва.
+    _, uid, _tid = c.data.split(":")
+    await _perform_super(c, db_pool, int(uid), None)
 
 
 @router.callback_query(F.data.startswith("supercell:"))
@@ -1843,26 +1838,29 @@ async def nadjiya_vase_super_callback(c: CallbackQuery, db_pool):
         return await c.answer("Этот боец уже не может действовать.", show_alert=True)
     if s.battle.get_team_super_charge() < 100 or "silence" in actor.effects:
         return await c.answer("Супер сейчас недоступен.", show_alert=True)
-    targets = get_available_targets(s.battle, actor, attack_type="direct")
-    rows = [[InlineKeyboardButton(text=f"{u.fighter_name} · {u.current_health}/{u.max_health} HP", callback_data=f"nadjiyavase_super_place:{uid}:{vase_id}:{u.unit_id}")] for u in targets]
-    rows.append([InlineKeyboardButton(text="Перед Наджией", callback_data=f"nadjiyavase_super_place:{uid}:{vase_id}:0")])
-    rows.append([InlineKeyboardButton(text="↩️ Назад к выбору", callback_data=f"nadjiyavase:{uid}:{vase_id}")])
-    await c.answer()
-    return await _edit_message(c.message, "Выбери место появления змей. Супер будет израсходован:", reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
+    try:
+        # 0 — служебный маркер: применить супер после броска вазы,
+        # но не запрашивать отдельную клетку появления змей.
+        _, s = sessions.act(c.from_user.id, uid, vase_id, followup_super_target_id=0)
+    except (ValueError, RuntimeError) as exc:
+        return await c.answer(str(exc), show_alert=True)
+    await c.answer("Ваза брошена, супер Наджии применён!")
+    await _update_battle_screen(c.message, db_pool, c.from_user.id, s)
 
 
 @router.callback_query(F.data.startswith("nadjiyavase_super_place:"))
 async def nadjiya_vase_super_place_callback(c: CallbackQuery, db_pool):
+    # Совместимость со старыми сообщениями: переданный target_id игнорируется.
     s = await _get_or_restore_session(c.from_user.id, db_pool)
     if not s:
         return await c.answer("Бой не найден.", show_alert=True)
-    _, uid, vase_id, target_id = c.data.split(":")
-    uid, vase_id, target_id = int(uid), int(vase_id), int(target_id)
+    _, uid, vase_id, _target_id = c.data.split(":")
+    uid, vase_id = int(uid), int(vase_id)
     try:
-        _, s = sessions.act(c.from_user.id, uid, vase_id, followup_super_target_id=target_id)
+        _, s = sessions.act(c.from_user.id, uid, vase_id, followup_super_target_id=0)
     except (ValueError, RuntimeError) as exc:
         return await c.answer(str(exc), show_alert=True)
-    await c.answer("Ваза и супер Наджии применены!")
+    await c.answer("Ваза брошена, супер Наджии применён!")
     await _update_battle_screen(c.message, db_pool, c.from_user.id, s)
 
 
