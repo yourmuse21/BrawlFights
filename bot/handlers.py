@@ -1181,17 +1181,43 @@ async def _edit_message(message: Message, text: str, reply_markup=None):
         if "message is not modified" in error:
             return
         if "entity_text_invalid" in error and has_custom_emoji(text):
-            # Невалидный/недоступный custom emoji не должен ломать весь экран боя.
+            # Сначала заменяем только два потенциально проблемных emoji Вольта,
+            # сохраняя остальные Premium Emoji в сообщении.
+            volt_fallbacks = {
+                EMOJI_IDS.get("volt"): "⚡",
+                EMOJI_IDS.get("volt_level"): "✦",
+            }
             fallback_text = re.sub(
-                r'<tg-emoji\b[^>]*>(.*?)</tg-emoji>',
-                r'\1',
+                r'<tg-emoji\b([^>]*)>(.*?)</tg-emoji>',
+                lambda match: (
+                    volt_fallbacks.get(
+                        re.search(r'emoji-id="(\\d+)"', match.group(1)).group(1)
+                        if re.search(r'emoji-id="(\\d+)"', match.group(1))
+                        else None
+                    ) or match.group(0)
+                ),
                 text,
                 flags=re.DOTALL,
             )
-            await message.edit_text(
-                fallback_text, reply_markup=reply_markup, parse_mode="HTML"
-            )
-            return
+            try:
+                await message.edit_text(
+                    fallback_text, reply_markup=reply_markup, parse_mode="HTML"
+                )
+                return
+            except TelegramBadRequest as retry_exc:
+                if "entity_text_invalid" not in str(retry_exc).lower() or not has_custom_emoji(fallback_text):
+                    raise
+                # Если ошибка вызвана другим недоступным emoji, оставляем безопасный текстовый экран.
+                fallback_text = re.sub(
+                    r'<tg-emoji\b[^>]*>(.*?)</tg-emoji>',
+                    r'\1',
+                    fallback_text,
+                    flags=re.DOTALL,
+                )
+                await message.edit_text(
+                    fallback_text, reply_markup=reply_markup, parse_mode="HTML"
+                )
+                return
         raise
 
 
@@ -1619,7 +1645,12 @@ async def select_attack(c: CallbackQuery, db_pool):
             rows = [[InlineKeyboardButton(text=f"{u.fighter_name} · {u.current_health}/{u.max_health} HP", callback_data=f"nadjiyavase:{uid}:{u.unit_id}")] for u in targets]
             rows.append([InlineKeyboardButton(text="↩️ Назад к действиям", callback_data=f"actionback:{uid}")])
             return await _edit_message(c.message, "Выбери врага для вазы:", reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
-        targets = get_available_targets(s.battle, unit)
+        attack_type = "normal"
+        if unit.fighter_name == "Вольт":
+            level = unit.effects.get("volt_level")
+            if level is not None and level.power >= 3:
+                attack_type = "direct"
+        targets = get_available_targets(s.battle, unit, attack_type=attack_type)
 
         logger.info(
             "SELECT_ATTACK: unit=%s targets=%s",
