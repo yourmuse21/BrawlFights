@@ -112,9 +112,9 @@ class ActionExecutorTests(unittest.TestCase):
             unit_id=volt.unit_id, kind="attack", target_id=behind.unit_id,
         ))
 
-        self.assertEqual(result.affected_target_ids, (behind.unit_id,))
+        self.assertEqual(result.affected_target_ids, (behind.unit_id, front.unit_id))
         self.assertEqual(behind.current_health, 72)
-        self.assertEqual(front.current_health, 100)
+        self.assertEqual(front.current_health, 86)
 
     def test_normal_attack_adds_weapon_damage_bonus(self):
         self.player.damage_bonus = 15
