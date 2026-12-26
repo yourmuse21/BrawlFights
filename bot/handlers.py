@@ -9,7 +9,7 @@ from database.queries import (register_player,get_player,get_tutorial_progress,s
     purchase_fighter,InsufficientFundsError,get_team,set_team_slot,clear_team_slot,get_equipment,equip_item,upgrade_equipment,record_campaign_win,get_daily_stats,get_pending_campaign_starr_drops,get_pending_daily_starr_drops,open_campaign_starr_drop,get_team_battle_stats,get_skin_catalog,get_fighter_skin_options,purchase_skin,set_active_skin,save_active_battle,load_active_battle,delete_active_battle,get_inventory,reset_player_progress,grant_lucky_starr_drop,add_currency,get_shop_fighters,exchange_currency,purchase_starr_drop,grant_fighter)
 from interface.keyboards import main_menu,tutorial_keyboard,campaign_keyboard,targets_keyboard,shop_keyboard
 from game.session import sessions
-from game.battle_view import format_battle_board
+from game.battle_view import format_battle_board, format_unit_state
 from game.targeting import get_available_targets
 from interface.premium_emoji import emoji, fighter_emoji, has_custom_emoji, EMOJI_IDS, FIGHTER_EMOJI
 from game.narrative import INTRO, get_level_start, get_level_after
@@ -1146,7 +1146,8 @@ def _battle_text(s):
                 if label:
                     statuses.append(label)
             status = " · " + " · ".join(statuses) if statuses else ""
-            lines.append(f"{fighter_emoji(u.fighter_name, '👤', u.skin_name)} <b>{u.fighter_name}</b>{_unit_position_label(u)} · {emoji('health', '❤️')} {u.current_health}/{u.max_health}{status}")
+            unit_state = format_unit_state(u)
+            lines.append(f"{fighter_emoji(u.fighter_name, '👤', u.skin_name)} <b>{u.fighter_name}</b>{unit_state}{_unit_position_label(u)} · {emoji('health', '❤️')} {u.current_health}/{u.max_health}{status}")
     return "\n".join(lines)
 
 async def _get_or_restore_session(user_id, db_pool):
