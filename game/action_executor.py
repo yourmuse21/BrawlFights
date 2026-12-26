@@ -48,6 +48,8 @@ class ActionCommand:
     shield_duration: int | None = None
     ability_id: str | None = None
     secondary_target_id: int | None = None
+    followup_ability_id: str | None = None
+    followup_target_id: int | None = None
 
 
 AbilityHandler = Callable[
@@ -142,6 +144,20 @@ class ActionExecutor:
 
         if action.kind == "attack":
             result = self._execute_attack(action)
+            if action.followup_ability_id:
+                if unit.fighter_name != "Наджия":
+                    raise ValueError("Эта связка доступна только Наджии.")
+                followup = self._execute_ability(ActionCommand(
+                    unit_id=unit.unit_id, kind="ability",
+                    ability_id=action.followup_ability_id,
+                    target_id=action.followup_target_id,
+                ))
+                result.damage += followup.damage
+                result.affected_target_ids = tuple(dict.fromkeys(
+                    result.affected_target_ids + followup.affected_target_ids
+                ))
+                result.battle_finished = self.battle.is_finished
+                result.winner = self.battle.winner
 
         elif action.kind == "defend":
             result = self._execute_defend(action)
