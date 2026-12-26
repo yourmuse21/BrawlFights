@@ -1915,8 +1915,6 @@ async def _fighter_card_content(db_pool, user_id, fighter_id):
     rarity_names = {"common": "обычная", "rare": "редкая", "epic": "эпическая"}
     lines = [
         f"{fighter_emoji(fighter['name'], '👤', fighter.get('active_skin_name'))} <b>{fighter['name']}</b>",
-        f"Редкость: {rarity_names.get(fighter['rarity'], fighter['rarity'])}",
-        f"Уровень: {fighter['level']} · опыт: {fighter['experience']}",
         f"{emoji('health', '❤️')} {fighter['base_health']}",
         f"{emoji('target', '🎯')} {fighter['base_attack']} за попадание",
         f"Описание: {fighter['description']}",
