@@ -185,21 +185,25 @@ class BattleSessions:
         self.sessions[user_id] = session
         return session
 
-    def add_sandbox_unit(self, side, choice, position):
+    def add_sandbox_unit(self, user_id, side, choice, position):
         """Добавляет выбранного бойца или противника в заданную клетку."""
         from game.campaign import ENEMY_STATS
+        session = self.get(user_id)
+        if session is None or session.mode != "sandbox":
+            raise ValueError("Активная песочница не найдена.")
+        battle = session.battle
         if side not in {"player", "enemy"}:
             raise ValueError("Неизвестная сторона.")
         position = int(position)
         if not 1 <= position <= 25:
             raise ValueError("Клетка должна находиться в пределах поля 1–25.")
-        if self.battle.get_unit_at(position) is not None:
+        if battle.get_unit_at(position) is not None:
             raise ValueError("Эта клетка уже занята.")
         if side == "player":
             if not isinstance(choice, dict) or not choice.get("name"):
                 raise ValueError("Не удалось определить бойца.")
             name = str(choice["name"])
-            unit_id = max((u.unit_id for u in self.battle.units.values() if u.side == "player"), default=0) + 1
+            unit_id = max((u.unit_id for u in battle.units.values() if u.side == "player"), default=0) + 1
             unit = BattleUnit(unit_id, name, "player", position,
                               int(choice["base_health"]), int(choice["base_attack"]),
                               skin_name=str(choice.get("active_skin_name") or "default"))
@@ -208,12 +212,12 @@ class BattleSessions:
             stats = ENEMY_STATS.get(name)
             if stats is None:
                 raise ValueError("Такого противника нет в каталоге.")
-            unit_id = max((u.unit_id for u in self.battle.units.values() if u.side == "enemy"), default=100) + 1
+            unit_id = max((u.unit_id for u in battle.units.values() if u.side == "enemy"), default=100) + 1
             unit = BattleUnit(unit_id, name, "enemy", position,
                               int(stats["health"]), int(stats["attack"]),
                               attack_hits=int(stats.get("attack_hits", 1)))
-        self.battle.add_unit(unit)
-        self.battle.reset_team_super_charge(100)
+        battle.add_unit(unit)
+        battle.reset_team_super_charge(100)
         return unit
 
     def create_sandbox(self, user_id, fighter, enemy):
