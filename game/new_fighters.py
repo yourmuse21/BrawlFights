@@ -182,18 +182,16 @@ def execute_defense(b,uid,tid):
         elif roll==2:
             enemies=_enemies(b,a)
             if enemies:
-                _step(b,a,min(enemies,key=lambda u:abs(u.position-a.position)))
-                affected=[uid]
-                description="Джокер: Честер сделал шаг к ближайшему врагу"
+                _step(b,t,min(enemies,key=lambda u:abs(u.position-t.position)))
+                description=f"Джокер: {t.fighter_name} сделал шаг к ближайшему врагу"
             else:
-                description="Джокер: врагов нет, перемещение не выполнено"
+                description=f"Джокер: у {t.fighter_name} нет врагов для перемещения"
         elif roll==3:
             t.effects["percent_shield"]=Effect("percent_shield",1,20,uid,True)
             description=f"Джокер: щит −20% входящего урона для {t.fighter_name}"
         else:
-            amount=b.apply_damage(uid,25)
-            affected=[uid]
-            description="Джокер: Честер получил 25 урона"
+            amount=b.apply_damage(t.unit_id,25)
+            description=f"Джокер: {t.fighter_name} получил 25 урона"
     elif n=="Вайт":
         missing=max(0,t.max_health-t.current_health)
         healed=b.heal(t.unit_id,missing*55//100);amount=-healed
