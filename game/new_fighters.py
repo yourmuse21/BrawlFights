@@ -18,11 +18,17 @@ def _stack(u,name,power,duration,source):
     while f"{name}:{i}" in u.effects: i+=1
     u.effects[f"{name}:{i}"]=Effect(name,duration,power,source)
 def _freeze(b,source,target,points):
+    """Добавляет очки в общую шкалу заморозки цели независимо от источника."""
     if not target.is_alive:return
-    key="lou_freeze_points"; old=target.effects.get(key)
-    value=min(8,(old.power if old else 0)+points)
+    key="freeze_points"
+    # Переносим накопление из старых сохранений, где шкала называлась
+    # lou_freeze_points, чтобы прогресс не сбрасывался после обновления.
+    legacy=target.effects.pop("lou_freeze_points",None)
+    old=target.effects.get(key)
+    value=min(8,(old.power if old else 0)+(legacy.power if legacy else 0)+points)
     if value>=8:
-        target.effects.pop(key,None); b.apply_stun(target.unit_id,1)
+        target.effects.pop(key,None)
+        b.apply_stun(target.unit_id,1,source_id=source.unit_id)
     else:
         target.effects[key]=Effect("freeze_points",99,value,source.unit_id,False,True)
 def _step(b,u,toward):
@@ -289,7 +295,15 @@ def tick_new_effects(b,unit):
         if e.name in {"byron_poison","nadjiya_poison","chester_poison","snake_poison","vince_heal","white_regen"}:
             e.duration-=1
             if e.duration<=0:unit.effects.pop(key,None)
-    freeze=unit.effects.get("lou_freeze_points")
+    # Единая шкала заморозки для Лу, Айси, Скай и любых будущих источников.
+    legacy=unit.effects.pop("lou_freeze_points",None)
+    freeze=unit.effects.get("freeze_points")
+    if legacy is not None:
+        if freeze is None:
+            unit.effects["freeze_points"]=legacy
+            freeze=legacy
+        else:
+            freeze.power=min(8,freeze.power+legacy.power)
     if freeze and freeze.power>0:
         if freeze.skip_first_tick:freeze.skip_first_tick=False
         else:
