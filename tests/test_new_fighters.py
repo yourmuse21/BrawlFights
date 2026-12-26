@@ -107,15 +107,17 @@ def test_freeze_points_are_shared_between_lou_icy_and_sky():
 
     battle = Battle()
     lou = BattleUnit(1, "Лу", "player", 21, 225, 20)
+    lou2 = BattleUnit(4, "Лу", "player", 24, 225, 20)
     icy = BattleUnit(2, "Айси", "player", 22, 190, 20)
     sky = BattleUnit(3, "Скай", "player", 23, 200, 20)
     enemy = BattleUnit(101, "Dummy", "enemy", 5, 500, 0)
-    for unit in (lou, icy, sky, enemy):
+    for unit in (lou, lou2, icy, sky, enemy):
         battle.add_unit(unit)
 
     _freeze(battle, lou, enemy, 3)
+    _freeze(battle, lou2, enemy, 1)
     _freeze(battle, icy, enemy, 2)
-    _freeze(battle, sky, enemy, 2)
+    _freeze(battle, sky, enemy, 1)
 
     assert enemy.effects["freeze_points"].power == 7
     _freeze(battle, icy, enemy, 1)
