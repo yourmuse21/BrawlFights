@@ -1394,9 +1394,10 @@ async def use_super_callback(c: CallbackQuery, db_pool):
         targets = get_available_targets(s.battle, unit, attack_type="direct")
         if not targets: return await c.answer("Нет доступных целей для змей.", show_alert=True)
         rows = [[InlineKeyboardButton(text=f"{u.fighter_name} · {u.current_health}/{u.max_health} HP", callback_data=f"nadjiyasuper:{unit_id}:{u.unit_id}")] for u in targets]
+        rows.append([InlineKeyboardButton(text="Перед Наджией", callback_data=f"nadjiyasuper:{unit_id}:0")])
         rows.append([InlineKeyboardButton(text="↩️ Назад к действиям", callback_data=f"actionback:{unit_id}")])
         await c.answer()
-        return await _edit_message(c.message, "Выбери врага, возле которого появятся змеи:", reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
+        return await _edit_message(c.message, "Выбери место появления змей:", reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
     await _perform_super(c, db_pool, unit_id, None)
 
 

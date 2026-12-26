@@ -95,3 +95,22 @@ def test_nadjiya_snakes_poison_every_enemy_and_then_disappear():
     tick_new_round_effects(battle, "enemy")
     assert not [u for u in battle.get_alive_units() if u.fighter_name == "Змея Наджии"]
     assert len([e for e in enemy.effects.values() if e.name == "nadjiya_poison"]) == 3
+
+
+def test_nadjiya_vase_uses_selected_secondary_snake_target():
+    battle, nadjiya, _, vase_target = make_battle("Наджия", 235)
+    second = BattleUnit(102, "Second", "enemy", 4, 200, 0)
+    battle.add_unit(second)
+    execute_attack(battle, nadjiya, vase_target, second.unit_id)
+    assert any(e.name == "nadjiya_poison" and e.power == 4 for e in second.effects.values())
+    assert not any(e.name == "nadjiya_poison" for e in vase_target.effects.values())
+
+
+def test_chester_joker_flat_attack_bonus_applies_to_chester(monkeypatch):
+    from game.new_fighters import execute_defense
+    battle, chester, ally, enemy = make_battle("Честер", 195)
+    monkeypatch.setattr("game.new_fighters.random.randrange", lambda _: 1)
+    execute_defense(battle, chester.unit_id, None)
+    assert chester.effects["chester_flat_damage"].power == 20
+    assert "chester_flat_damage" not in ally.effects
+    assert battle.apply_attack_damage(chester.unit_id, enemy.unit_id, 10) == 30
