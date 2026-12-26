@@ -632,15 +632,6 @@ class Battle:
             if effect.round_based:
                 continue
 
-            # Поглощающий щит теряет 25% максимальной прочности
-            # после каждого хода своего владельца и живёт, пока не исчерпан.
-            if effect.name in {"flat_shield", "icy_shield"}:
-                decay = max(1, ((effect.max_power or effect.power) * 25 + 99) // 100)
-                effect.power = max(0, effect.power - decay)
-                if effect.power <= 0:
-                    del unit.effects[effect_name]
-                continue
-
             if effect.name in {"byron_poison","nadjiya_poison","chester_poison","snake_poison","byron_heal","vince_heal","white_regen"}:
                 continue
 
@@ -675,6 +666,19 @@ class Battle:
                     del unit.effects[key]
                     if effect.name == "skin_charge_dynamike":
                         delayed_activations.append((unit.unit_id, effect.power))
+        # Поглощающие щиты союзников теряют 25% максимальной прочности
+        # один раз в начале каждой новой фазы игрока, а не после личного действия.
+        if side == "player":
+            for unit in self.get_alive_units("player"):
+                for key, effect in list(unit.effects.items()):
+                    if effect.name not in {"flat_shield", "icy_shield"}:
+                        continue
+                    maximum = effect.max_power if effect.max_power is not None else effect.power
+                    decay = max(1, (maximum * 25 + 99) // 100)
+                    effect.power = max(0, effect.power - decay)
+                    if effect.power <= 0:
+                        unit.effects.pop(key, None)
+
         from game.new_fighters import tick_new_round_effects
         automatic_action = tick_new_round_effects(self, side)
         # Активируем отложенные эффекты после уменьшения всех длительностей,

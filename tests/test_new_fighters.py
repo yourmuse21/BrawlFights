@@ -37,18 +37,50 @@ def test_byron_attack_deals_immediate_damage_then_two_poison_ticks():
     assert enemy.current_health == before - 21
 
 
-def test_byron_defense_heals_immediately_without_regeneration_ticks():
+def test_byron_defense_heals_immediately_and_for_two_following_turns():
     battle, byron, ally, _ = make_battle("Байрон", 175)
     ally.current_health = 50
 
     result = execute_defense(battle, byron.unit_id, ally.unit_id)
     assert result.damage == -7
     assert ally.current_health == 57
+
+    effect = next(e for e in ally.effects.values() if e.name == "byron_heal")
+    assert effect.power == 7
+    assert effect.duration == 2
+
+    battle.tick_effects(ally.unit_id)
+    assert ally.current_health == 64
+    assert effect.duration == 1
+
+    battle.tick_effects(ally.unit_id)
+    assert ally.current_health == 71
     assert not any(e.name == "byron_heal" for e in ally.effects.values())
 
     battle.tick_effects(ally.unit_id)
-    battle.tick_effects(ally.unit_id)
-    assert ally.current_health == 57
+    assert ally.current_health == 71
+
+
+def test_icy_absorbing_shield_has_no_timer_and_decays_at_player_turn_start():
+    from game.effect_display import format_effect_status
+
+    battle, icy, ally, _ = make_battle("Айси", 190)
+    execute_defense(battle, icy.unit_id, ally.unit_id)
+    shield = ally.effects["icy_shield"]
+
+    status = format_effect_status(shield)
+    assert "(15/15)" in status
+    assert "ход" not in status
+
+    # Щит теряет четверть максимальной прочности в начале фазы игрока.
+    battle.tick_round_effects("player")
+    assert shield.power == 11
+    battle.tick_round_effects("player")
+    assert shield.power == 7
+    battle.tick_round_effects("player")
+    assert shield.power == 3
+    battle.tick_round_effects("player")
+    assert "icy_shield" not in ally.effects
 
 
 def test_lou_three_hits_add_three_freeze_points():
