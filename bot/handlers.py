@@ -1119,18 +1119,20 @@ def _battle_text(s):
             action_text = last.get("description") or "применил защитную способность"
         else:
             action_text = "совершил действие"
+        has_description = bool(last.get("description"))
         targets = [
             b.get_unit(int(target_id)).fighter_name
             for target_id in last.get("affected_target_ids", [])
             if b.get_unit(int(target_id)) is not None
         ]
-        if targets:
+        if targets and not has_description:
             action_text += " → " + ", ".join(targets)
         damage = int(last.get("damage", 0) or 0)
-        if damage > 0:
-            action_text += f" · урон {damage}"
-        elif damage < 0:
-            action_text += f" · лечение {abs(damage)}"
+        if not has_description:
+            if damage > 0:
+                action_text += f" · урон {damage}"
+            elif damage < 0:
+                action_text += f" · лечение {abs(damage)}"
         healed = int(last.get("healed", 0) or 0)
         if healed > 0:
             action_text += f" · восстановлено {healed} HP"
