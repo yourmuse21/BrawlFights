@@ -173,11 +173,12 @@ def execute_defense(b,uid,tid):
     elif n=="Честер":
         roll=random.randrange(5)
         if roll==0:
-            amount=-b.heal(t.unit_id,25)
-            description=f"Джокер: лечение союзника ({t.fighter_name})"
+            healed=b.heal(t.unit_id,25)
+            amount=-healed
+            description=f"Джокер: {t.fighter_name} восстановил {healed} HP"
         elif roll==1:
             t.effects["chester_flat_damage"]=Effect("chester_flat_damage",1,20,uid,True)
-            description=f"Джокер: +20% к урону следующей атаки ({t.fighter_name})"
+            description=f"Джокер: +20% к урону следующей атаки бойца {t.fighter_name}"
         elif roll==2:
             enemies=_enemies(b,a)
             if enemies:
@@ -188,7 +189,7 @@ def execute_defense(b,uid,tid):
                 description="Джокер: врагов нет, перемещение не выполнено"
         elif roll==3:
             t.effects["percent_shield"]=Effect("percent_shield",1,20,uid,True)
-            description=f"Джокер: щит −20% входящего урона ({t.fighter_name})"
+            description=f"Джокер: щит −20% входящего урона для {t.fighter_name}"
         else:
             amount=b.apply_damage(uid,25)
             affected=[uid]
