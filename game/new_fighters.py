@@ -126,7 +126,7 @@ def execute_defense(b,uid,tid):
     if n=="Байрон":_stack(t,"byron_heal",7,3,uid)
     elif n=="Лу":
         if any(e.get("kind")=="lou_ice_block_charge" and e.get("source_id")==uid for e in b.delayed_events): raise ValueError("Лу уже заряжает Ледышку.")
-        b.delayed_events.append({"kind":"lou_ice_block_charge","source_id":uid,"target_id":t.unit_id,"side":a.side,"remaining_rounds":2,"total_rounds":2,"pause_next_tick":True})
+        b.delayed_events.append({"kind":"lou_ice_block_charge","source_id":uid,"target_id":t.unit_id,"side":a.side,"remaining_rounds":2,"total_rounds":2})
     elif n=="Наджия":
         _step(b,t,a);t.effects["percent_shield"]=Effect("percent_shield",2,20,uid,True)
     elif n=="Винс":
