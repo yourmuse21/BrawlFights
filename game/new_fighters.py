@@ -295,6 +295,16 @@ def tick_new_round_effects(b,side):
     # tick_round_effects("player") вызывается после вражеской фазы,
     # то есть в начале нового хода игрока: турель стреляет именно здесь.
     if side=="player":
+        # Пассивка Винса: он начинает бой с 1 мотыльком и получает ещё
+        # одного в начале каждого нового хода игрока, после фазы врагов.
+        for vince in b.get_alive_units("player"):
+            if vince.fighter_name == "Винс":
+                moths = vince.effects.get("vince_moths")
+                if moths is None:
+                    vince.effects["vince_moths"] = Effect("vince_moths", 999, 2, vince.unit_id)
+                else:
+                    moths.power += 1
+
         # Лечение Байрона срабатывает один раз в начале фазы игрока,
         # а не после каждого отдельного действия союзника.
         for ally in b.get_alive_units("player"):
@@ -331,9 +341,6 @@ def tick_new_round_effects(b,side):
                 }
         return None
     if side!="enemy":return None
-    for v in b.get_alive_units("player"):
-        if v.fighter_name=="Винс":
-            e=v.effects.get("vince_moths");v.effects["vince_moths"]=Effect("vince_moths",999,min(20,(e.power if e else 0)+1),v.unit_id)
     for snake in list(b.get_alive_units()):
         if snake.is_summon and snake.fighter_name=="Змея Наджии" and snake.side=="player":
             for enemy in list(b.get_alive_units("enemy")):_stack(enemy,"nadjiya_poison",5,2,snake.effects.get("snake_poison").source_id if snake.effects.get("snake_poison") else snake.unit_id)

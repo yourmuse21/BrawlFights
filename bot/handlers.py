@@ -342,8 +342,8 @@ async def sandbox_add_moths(c: CallbackQuery, db_pool):
     moths = unit.effects.get("vince_moths")
     if moths is None:
         return await c.answer("Шкала мотыльков не найдена.", show_alert=True)
-    moths.power = min(20, moths.power + 5)
-    await c.answer(f"У Винса теперь {moths.power}/20 мотыльков.")
+    moths.power += 5
+    await c.answer(f"У Винса теперь {moths.power} мотыльков.")
     await _update_battle_screen(c.message, db_pool, c.from_user.id, s)
 
 

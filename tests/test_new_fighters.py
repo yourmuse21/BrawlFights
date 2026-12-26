@@ -102,6 +102,22 @@ def test_lou_three_hits_add_three_freeze_points():
     assert enemy.effects["lou_freeze_points"].power == 3
 
 
+def test_vince_starts_with_one_moth_and_gains_one_at_each_player_turn_start():
+    battle, vince, _, _ = make_battle("Винс", 230)
+    moths = vince.effects["vince_moths"]
+    assert moths.power == 1
+
+    # Переход через фазу врагов сам по себе не должен давать мотылька.
+    battle.tick_round_effects("enemy")
+    assert moths.power == 1
+
+    # Новый ход игрока начинается после вражеской фазы.
+    battle.tick_round_effects("player")
+    assert moths.power == 2
+    battle.tick_round_effects("player")
+    assert moths.power == 3
+
+
 def test_vince_super_requires_five_moths_and_marks_targets():
     battle, vince, _, enemy = make_battle("Винс", 230)
     vince.effects["vince_moths"].power = 5
@@ -109,6 +125,7 @@ def test_vince_super_requires_five_moths_and_marks_targets():
     assert enemy.effects["vince_mark"].power == 15
     assert enemy.effects["vince_mark"].duration == 3
     assert enemy.unit_id in result.affected_target_ids
+    assert vince.effects["vince_moths"].power == 5  # Супер не расходует мотыльков.
 
 
 def test_white_cloud_reflects_damage_and_consumes_one_cloud():

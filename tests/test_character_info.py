@@ -62,6 +62,14 @@ def test_every_skin_has_attack_and_defense_on_separate_lines():
 
 
 
+def test_white_defense_description_matches_heal_and_shield_effect():
+    lines = ability_lines("Вайт", 1)
+    defense = next(line for line in lines if line.startswith("Защитная способность:"))
+    assert "55% недостающего HP" in defense
+    assert "щит 10%" in defense
+    assert "создаёт одно облако" not in defense.lower()
+
+
 def test_player_attack_description_uses_current_attack_stat():
     lines = ability_lines("Шелли", 32)
     attack = next(line for line in lines if line.startswith("Атака:"))

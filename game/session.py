@@ -244,8 +244,6 @@ class BattleSessions:
         )
         battle.add_unit(player_unit)
         battle.add_unit(enemy_unit)
-        if player_unit.fighter_name == "Винс":
-            player_unit.effects["vince_moths"].power = 5
         battle.reset_team_super_charge(100)
 
         turns = TurnManager(battle)
