@@ -131,3 +131,43 @@ def test_lou_ice_block_resolves_on_the_tick_that_completes_two_of_two():
     assert not battle.delayed_events
     assert ally.effects["lou_ice_block_shield"].power == 100
     assert any(item.get("charge_name") == "Ледышки" for item in resolved)
+
+
+def test_icy_shield_is_displayed_as_absorbing_durability():
+    from game.effect_display import format_effect_status
+
+    battle, icy, ally, _ = make_battle("Айси", 190)
+    execute_defense(battle, icy.unit_id, ally.unit_id)
+
+    shield = ally.effects["icy_shield"]
+    assert shield.power == 15
+    assert shield.max_power == 20
+    assert "(15/20)" in format_effect_status(shield)
+
+
+def test_icy_turret_uses_standard_snowman_emoji():
+    from interface.premium_emoji import fighter_emoji
+
+    assert fighter_emoji("Снежная турель") == "⛄"
+
+
+def test_icy_turret_hits_last_enemy_attacker_at_start_of_player_turn():
+    battle, icy, _, first_enemy = make_battle("Айси", 190)
+    last_attacker = BattleUnit(102, "Last attacker", "enemy", 4, 500, 20)
+    battle.add_unit(last_attacker)
+    create_super("Айси")(battle, icy.unit_id, None)
+    turret = next(u for u in battle.get_alive_units() if u.fighter_name == "Снежная турель")
+
+    first_before = first_enemy.current_health
+    attacker_before = last_attacker.current_health
+    battle.apply_attack_damage(last_attacker.unit_id, icy.unit_id, 10)
+
+    # Вражеская фаза не должна запускать турель.
+    tick_new_round_effects(battle, "enemy")
+    assert last_attacker.current_health == attacker_before
+
+    # После завершения вражеской фазы турель стреляет в последнего нападавшего.
+    tick_new_round_effects(battle, "player")
+    assert last_attacker.current_health == attacker_before - 14
+    assert first_enemy.current_health == first_before
+    assert turret.is_alive
