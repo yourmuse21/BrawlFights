@@ -6,7 +6,7 @@ from aiogram.exceptions import TelegramBadRequest
 from html import escape
 from database.queries import (register_player,get_player,get_tutorial_progress,set_tutorial_step,
     complete_tutorial,get_owned_fighters,get_campaign_progress,complete_campaign_level,
-    purchase_fighter,InsufficientFundsError,get_team,set_team_slot,clear_team_slot,get_equipment,equip_item,upgrade_equipment,record_campaign_win,get_daily_stats,get_pending_campaign_starr_drops,get_pending_daily_starr_drops,open_campaign_starr_drop,get_team_battle_stats,get_skin_catalog,get_fighter_skin_options,purchase_skin,set_active_skin,save_active_battle,load_active_battle,delete_active_battle,get_inventory,reset_player_progress,grant_lucky_starr_drop,add_currency,get_shop_fighters,exchange_currency,purchase_starr_drop)
+    purchase_fighter,InsufficientFundsError,get_team,set_team_slot,clear_team_slot,get_equipment,equip_item,upgrade_equipment,record_campaign_win,get_daily_stats,get_pending_campaign_starr_drops,get_pending_daily_starr_drops,open_campaign_starr_drop,get_team_battle_stats,get_skin_catalog,get_fighter_skin_options,purchase_skin,set_active_skin,save_active_battle,load_active_battle,delete_active_battle,get_inventory,reset_player_progress,grant_lucky_starr_drop,add_currency,get_shop_fighters,exchange_currency,purchase_starr_drop,grant_fighter)
 from interface.keyboards import main_menu,tutorial_keyboard,campaign_keyboard,targets_keyboard,shop_keyboard
 from game.session import sessions
 from game.battle_view import format_battle_board
@@ -44,6 +44,40 @@ async def give_currency_command(message: Message, db_pool):
     except Exception:
         logger.exception("Не удалось выполнить /give для тестового аккаунта")
         await message.answer("Не удалось начислить валюту. Проверь журнал запуска.")
+
+@router.message(Command("givefighters"))
+async def give_test_fighters_command(message: Message, db_pool):
+    """Выдаёт десять новых бойцов только владельцу тестового аккаунта."""
+    if message.from_user.id != _TEST_ADMIN_ID:
+        return await message.answer("Эта команда недоступна.")
+
+    fighter_names = (
+        "Байрон", "Лу", "Наджия", "Винс", "Спайк",
+        "Вольт", "Честер", "Вайт", "Айси", "Скай",
+    )
+    try:
+        granted = []
+        already_owned = []
+        for fighter_name in fighter_names:
+            if await grant_fighter(db_pool, message.from_user.id, fighter_name):
+                granted.append(fighter_name)
+            else:
+                already_owned.append(fighter_name)
+
+        await message.answer(
+            "Тестовый набор бойцов готов!\n"
+            f"Добавлено: {len(granted)} из 10.\n"
+            f"Уже было в коллекции: {len(already_owned)}.\n\n"
+            + "\n".join(f"• {name}" for name in fighter_names)
+            + "\n\nОткрой «Бойцы», чтобы собрать команду."
+        )
+    except Exception:
+        logger.exception("Не удалось выдать тестовый набор бойцов")
+        await message.answer(
+            "Не удалось выдать бойцов. Проверь, что миграция "
+            "017_add_ten_fighters.sql применена и бот перезапущен."
+        )
+
 
 @router.message(Command("testmax"))
 async def test_max_progress_command(message: Message, db_pool):
