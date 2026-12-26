@@ -11,7 +11,7 @@ def format_effect_status(effect) -> str | None:
         "damage_boost": ("damage_boost", "⚔️"), "weakness": ("damage_reduction", "🔻"),
         "dodge_chance": ("dodge", "💨"), "interference": ("dodge", "⚡"),
         "damage_taken_up": ("vulnerability", "🎯"), "percent_shield": ("shield", "🛡"),
-        "flat_shield": ("shield", "🛡"),
+        "flat_shield": ("shield", "🛡"), "icy_shield": ("shield", "🛡"),
         "poison": ("poison", "☠️"), "byron_poison": ("poison", "☠️"), "byron_heal": ("heal", "💚"), "white_regen": ("heal", "💚"), "nadjiya_poison": ("poison", "☠️"), "chester_poison": ("poison", "☠️"), "freeze_points": ("freeze", "❄️"), "vince_mark": ("vince_mark", "🎯"), "chester_flat_damage": ("damage_boost", "💥"), "stun": ("stun", "💫"),
         "damage_intercept": ("damage_intercept", "🛡"), "damage_vampirism": ("vampirism", "❤️"),
         "venom_guard": ("venom_shield", "🛡"), "damage_reflect": ("reflect", "↩️"),
