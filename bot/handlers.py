@@ -1266,11 +1266,11 @@ async def select_attack(c: CallbackQuery, db_pool):
                 show_alert=True,
             )
 
-        targets = get_available_targets(s.battle, unit)
-        if unit.fighter_name == "Вайт" and targets:
-            result, s = sessions.act(c.from_user.id, uid, targets[0].unit_id)
+        if unit.fighter_name == "Вайт":
+            result, s = sessions.act(c.from_user.id, uid, None)
             await c.answer("Облако создано!")
             return await _update_battle_screen(c.message, db_pool, c.from_user.id, s)
+        targets = get_available_targets(s.battle, unit)
 
         logger.info(
             "SELECT_ATTACK: unit=%s targets=%s",

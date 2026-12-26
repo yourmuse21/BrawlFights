@@ -53,3 +53,12 @@ def test_icy_turret_is_summoned_with_55_hp():
     turret = next(u for u in battle.get_alive_units() if u.fighter_name == "Снежная турель")
     assert turret.is_summon
     assert turret.max_health == 55
+
+
+def test_white_defense_heals_55_percent_of_missing_health_and_shields():
+    battle, white, ally, _ = make_battle("Вайт", 170)
+    ally.current_health = 50
+    execute_defense(battle, white.unit_id, ally.unit_id)
+    assert ally.current_health == 77
+    assert ally.effects["percent_shield"].power == 10
+    assert ally.effects["percent_shield"].duration == 2

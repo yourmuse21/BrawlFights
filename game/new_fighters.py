@@ -37,8 +37,13 @@ def _step(b,u,toward):
 def execute_attack(b,a,t):
     n=a.fighter_name
     if n not in NAMES:return None
-    if t is None or not t.is_alive or t.side==a.side: raise ValueError("Выбери живого противника.")
     hit=[]; total=0
+    if n=="Вайт":
+        e=a.effects.get("white_clouds"); count=e.power if e else 0
+        if count>=3: raise ValueError("У Вайта уже 3 облака.")
+        a.effects["white_clouds"]=Effect("white_clouds",999,count+1,a.unit_id)
+        return _result(a,a.unit_id,0,[a.unit_id])
+    if t is None or not t.is_alive or t.side==a.side: raise ValueError("Выбери живого противника.")
     if n=="Байрон":
         _stack(t,"byron_poison",7,3,a.unit_id); hit=[t.unit_id]
     elif n=="Лу":
@@ -86,10 +91,6 @@ def execute_attack(b,a,t):
             if t.is_alive:total+=b.apply_attack_damage(a.unit_id,t.unit_id,10)
         a.effects["chester_bells"]=Effect("chester_bells",999,1 if count>=4 else count+1,a.unit_id)
         hit=[t.unit_id]
-    elif n=="Вайт":
-        e=a.effects.get("white_clouds"); count=e.power if e else 0
-        if count>=3:raise ValueError("У Вайта уже 3 облака.")
-        a.effects["white_clouds"]=Effect("white_clouds",999,count+1,a.unit_id);hit=[a.unit_id]
     elif n=="Айси":
         for _ in range(2):
             if not t.is_alive:break
@@ -158,9 +159,9 @@ def execute_defense(b,uid,tid):
         elif roll==3:t.effects["percent_shield"]=Effect("percent_shield",1,20,uid,True)
         else:amount=b.apply_damage(uid,25);affected.append(uid)
     elif n=="Вайт":
-        e=a.effects.get("white_clouds");count=e.power if e else 0
-        if count>=3:raise ValueError("У Вайта уже 3 облака.")
-        a.effects["white_clouds"]=Effect("white_clouds",999,count+1,uid);affected=[uid]
+        missing=max(0,t.max_health-t.current_health)
+        healed=b.heal(t.unit_id,missing*55//100);amount=-healed
+        t.effects["percent_shield"]=Effect("percent_shield",2,10,uid,True)
     elif n=="Айси":
         e=t.effects.get("icy_shield");t.effects["icy_shield"]=Effect("icy_shield",999,min(20,(e.power+1) if e else 15),uid)
     elif n=="Скай":
