@@ -274,7 +274,7 @@ def advance_delayed_events(battle, basic_only=False, side=None):
         if kind == "lou_ice_block_charge":
             ally = battle.get_unit(event.get("target_id"))
             if ally is not None and ally.is_alive and ally.side == event_side:
-                battle.apply_stun(ally.unit_id, 1)
+                battle.apply_stun(ally.unit_id, 1, source_id=source.unit_id)
                 ally.effects["lou_ice_block_shield"] = Effect("percent_shield", 1, 100, source.unit_id, True)
                 resolved.append({"unit_id": event["source_id"], "kind": "defensive", "target_id": ally.unit_id, "damage": 0, "affected_target_ids": [ally.unit_id], "charge_name": "Ледышки"})
 
