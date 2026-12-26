@@ -167,7 +167,11 @@ def execute_defense(b,uid,tid):
         healed=b.heal(t.unit_id,missing*55//100);amount=-healed
         t.effects["percent_shield"]=Effect("percent_shield",2,10,uid,True)
     elif n=="Айси":
-        e=t.effects.get("icy_shield");t.effects["icy_shield"]=Effect("icy_shield",999,min(20,(e.power+1) if e else 15),uid)
+        e=t.effects.get("icy_shield")
+        t.effects["icy_shield"]=Effect(
+            "icy_shield", 999, min(20, (e.power + 1) if e else 15),
+            uid, max_power=20,
+        )
     elif n=="Скай":
         if t.fighter_name in {"Скай","Айси"}:raise ValueError("Скай не может выбрать себя или Айси.")
         _step(b,a,t)
