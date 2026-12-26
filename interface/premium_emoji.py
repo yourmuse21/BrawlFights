@@ -116,10 +116,6 @@ def emoji(name: str, fallback: str = "⭐") -> str:
     return f'<tg-emoji emoji-id="{value}">{escape(fallback)}</tg-emoji>' if value else escape(fallback)
 
 def fighter_emoji(name: str, fallback: str = "👤", skin_name: str | None = None) -> str:
-    # Для Вольта используем обычный emoji: его новый Premium Emoji ID
-    # Telegram отклоняет при редактировании боевого сообщения.
-    if name == "Вольт":
-        return "⚡"
     # Турель Айси использует обычный Telegram emoji, не Premium Emoji.
     if name == "Снежная турель":
         return "⛄"
