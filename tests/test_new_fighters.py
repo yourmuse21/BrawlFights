@@ -49,15 +49,27 @@ def test_byron_defense_heals_immediately_and_for_two_following_turns():
     assert effect.power == 7
     assert effect.duration == 2
 
+    # Завершение действий союзника не должно запускать HoT.
+    battle.tick_effects(ally.unit_id)
+    assert ally.current_health == 57
+    assert effect.duration == 2
+
+    # Первый следующий ход игрока: ровно одно лечение.
+    battle.tick_round_effects("player")
+    assert ally.current_health == 64
+    assert effect.duration == 1
+
+    # После действий союзника эффект не тикает повторно в том же ходу.
     battle.tick_effects(ally.unit_id)
     assert ally.current_health == 64
     assert effect.duration == 1
 
-    battle.tick_effects(ally.unit_id)
+    # Второй следующий ход игрока: последнее лечение.
+    battle.tick_round_effects("player")
     assert ally.current_health == 71
     assert not any(e.name == "byron_heal" for e in ally.effects.values())
 
-    battle.tick_effects(ally.unit_id)
+    battle.tick_round_effects("player")
     assert ally.current_health == 71
 
 
