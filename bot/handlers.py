@@ -97,71 +97,213 @@ async def sandbox_command(message: Message, db_pool):
         return await message.answer("Каталог бойцов пуст. Проверь миграции базы данных.")
     from game.campaign import ENEMY_STATS
     _SANDBOX_SETUPS[message.from_user.id] = {
-        "fighters": fighter_names, "enemies": list(ENEMY_STATS), "fighter": None,
+        "fighters": fighter_names, "enemies": list(ENEMY_STATS),
+        "position": None, "side": None, "move_unit_id": None,
     }
-    markup = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text=name, callback_data=f"sandbox:f:{i}")]
-        for i, name in enumerate(fighter_names)
-    ])
+    s = sessions.create_sandbox_empty(message.from_user.id)
     await message.answer(
-        "🧪 <b>ПЕСОЧНИЦА</b>\n\nВыбери любого бойца. Следующим шагом выберешь противника. "
-        "Супер в тестовом бою изначально заряжен на 100%.",
-        reply_markup=markup, parse_mode="HTML",
+        "🧪 <b>ПЕСОЧНИЦА — РЕДАКТОР ПОЛЯ</b>\n\n"
+        "Поле полностью пустое. Нажми любую клетку, выбери сторону и затем бойца или противника. "
+        "Можно расставить несколько любых бойцов и врагов, перемещать и удалять их. "
+        "Супер заряжен на 100%. Бой начинается сразу после первой расстановки.",
+        reply_markup=_battle_keyboard(s), parse_mode="HTML",
     )
 
 
-@router.callback_query(F.data.startswith("sandbox:f:"))
-async def sandbox_choose_fighter(c: CallbackQuery):
+@router.callback_query(F.data.startswith("sandbox:cell:"))
+async def sandbox_select_cell(c: CallbackQuery, db_pool):
     if c.from_user.id != _TEST_ADMIN_ID:
         return await c.answer("Эта команда недоступна.", show_alert=True)
+    s = sessions.get(c.from_user.id)
     setup = _SANDBOX_SETUPS.get(c.from_user.id)
+    if s is None or s.mode != "sandbox" or setup is None:
+        return await c.answer("Песочница не найдена. Отправь /sandbox.", show_alert=True)
     try:
-        index = int(c.data.rsplit(":", 1)[1])
-        fighter = setup["fighters"][index]
-    except (TypeError, KeyError, ValueError, IndexError):
-        return await c.answer("Список выбора устарел. Отправь /sandbox ещё раз.", show_alert=True)
-    setup["fighter"] = fighter
+        position = int(c.data.rsplit(":", 1)[1])
+        if not 1 <= position <= 25:
+            raise ValueError
+    except ValueError:
+        return await c.answer("Некорректная клетка.", show_alert=True)
+    moving_id = setup.get("move_unit_id")
+    if moving_id is not None:
+        unit = s.battle.get_unit(moving_id)
+        if unit is None:
+            setup["move_unit_id"] = None
+            return await c.answer("Боец больше не найден.", show_alert=True)
+        if s.battle.get_unit_at(position) is not None:
+            return await c.answer("Клетка занята. Выбери пустую.", show_alert=True)
+        if not s.battle.move_unit(moving_id, position):
+            return await c.answer("Не удалось переместить бойца.", show_alert=True)
+        setup["move_unit_id"] = None
+        await c.answer("Боец перемещён.")
+        return await _update_battle_screen(c.message, db_pool, c.from_user.id, s)
+    if s.battle.get_unit_at(position) is not None:
+        return await c.answer("Эта клетка уже занята.", show_alert=True)
+    setup["position"] = position
     markup = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text=name, callback_data=f"sandbox:e:{i}")]
-        for i, name in enumerate(setup["enemies"])
+        [InlineKeyboardButton(text="🟦 Поставить нашего бойца", callback_data="sandbox:side:player")],
+        [InlineKeyboardButton(text="🟥 Поставить противника", callback_data="sandbox:side:enemy")],
+        [InlineKeyboardButton(text="↩️ Назад к полю", callback_data="sandbox:back")],
     ])
     await c.answer()
-    await _edit_message(
-        c.message, f"🧪 Выбран боец: {escape(fighter)}\n\nТеперь выбери противника:",
-        reply_markup=markup,
-    )
+    await _edit_message(c.message, f"Клетка <b>{position}</b> выбрана. Кого поставить?", reply_markup=markup)
 
 
-@router.callback_query(F.data.startswith("sandbox:e:"))
-async def sandbox_choose_enemy(c: CallbackQuery, db_pool):
+@router.callback_query(F.data.startswith("sandbox:side:"))
+async def sandbox_choose_side(c: CallbackQuery):
     if c.from_user.id != _TEST_ADMIN_ID:
         return await c.answer("Эта команда недоступна.", show_alert=True)
     setup = _SANDBOX_SETUPS.get(c.from_user.id)
-    try:
-        index = int(c.data.rsplit(":", 1)[1])
-        fighter_name = setup["fighter"]
-        enemy_name = setup["enemies"][index]
-        if not fighter_name:
-            raise ValueError
-    except (TypeError, KeyError, ValueError, IndexError):
-        return await c.answer("Список выбора устарел. Отправь /sandbox ещё раз.", show_alert=True)
-    async with db_pool.acquire() as conn:
-        fighter = await conn.fetchrow(
-            "SELECT name, base_health, base_attack FROM fighters WHERE name=$1", fighter_name,
-        )
-    if fighter is None:
-        return await c.answer("Боец не найден в каталоге. Проверь миграции.", show_alert=True)
-    try:
-        s = sessions.create_sandbox(c.from_user.id, dict(fighter), enemy_name)
-    except (ValueError, RuntimeError) as exc:
-        return await c.answer(str(exc), show_alert=True)
-    _SANDBOX_SETUPS.pop(c.from_user.id, None)
-    await c.answer("Песочница запущена!")
+    side = c.data.rsplit(":", 1)[1]
+    if setup is None or setup.get("position") is None or side not in {"player", "enemy"}:
+        return await c.answer("Сначала выбери свободную клетку.", show_alert=True)
+    setup["side"] = side
+    names = setup["fighters"] if side == "player" else setup["enemies"]
+    prefix = "fighter" if side == "player" else "enemy"
+    buttons = [InlineKeyboardButton(text=name[:60], callback_data=f"sandbox:add:{prefix}:{i}") for i, name in enumerate(names)]
+    rows = [buttons[i:i + 2] for i in range(0, len(buttons), 2)]
+    rows.append([InlineKeyboardButton(text="↩️ Назад к полю", callback_data="sandbox:back")])
+    await c.answer()
     await _edit_message(
-        c.message,
-        _battle_text(s) + "\n\n🧪 Тестовый бой: супер заряжен на 100%. После применения его можно снова зарядить из меню бойца.",
-        reply_markup=_battle_keyboard(s),
+        c.message, "Выбери бойца для своей команды:" if side == "player" else "Выбери противника:",
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
     )
+
+
+@router.callback_query(F.data.startswith("sandbox:add:"))
+async def sandbox_add_unit(c: CallbackQuery, db_pool):
+    if c.from_user.id != _TEST_ADMIN_ID:
+        return await c.answer("Эта команда недоступна.", show_alert=True)
+    s = sessions.get(c.from_user.id)
+    setup = _SANDBOX_SETUPS.get(c.from_user.id)
+    if s is None or setup is None or setup.get("position") is None:
+        return await c.answer("Сначала выбери клетку на поле.", show_alert=True)
+    try:
+        _, _, kind, raw_index = c.data.split(":")
+        index, position = int(raw_index), int(setup["position"])
+        if kind == "fighter":
+            name = setup["fighters"][index]
+            async with db_pool.acquire() as conn:
+                row = await conn.fetchrow("SELECT name, base_health, base_attack FROM fighters WHERE name=$1", name)
+            if row is None:
+                return await c.answer("Боец не найден в каталоге.", show_alert=True)
+            sessions.add_sandbox_unit(c.from_user.id, "player", dict(row), position)
+        elif kind == "enemy":
+            sessions.add_sandbox_unit(c.from_user.id, "enemy", setup["enemies"][index], position)
+        else:
+            raise ValueError("Неизвестный тип участника.")
+    except (ValueError, IndexError, KeyError) as exc:
+        return await c.answer(str(exc) or "Некорректный выбор.", show_alert=True)
+    except Exception:
+        logger.exception("Не удалось поставить сущность в песочнице")
+        return await c.answer("Не удалось добавить бойца. Проверь журнал запуска.", show_alert=True)
+    setup["position"] = None
+    setup["side"] = None
+    await c.answer("Добавлено на поле.")
+    await _update_battle_screen(c.message, db_pool, c.from_user.id, s)
+
+
+@router.callback_query(F.data.startswith("sandbox:unit:"))
+async def sandbox_unit_menu(c: CallbackQuery):
+    if c.from_user.id != _TEST_ADMIN_ID:
+        return await c.answer("Эта команда недоступна.", show_alert=True)
+    s = sessions.get(c.from_user.id)
+    if s is None or s.mode != "sandbox":
+        return await c.answer("Песочница не найдена.", show_alert=True)
+    try:
+        unit_id = int(c.data.rsplit(":", 1)[1])
+    except ValueError:
+        return await c.answer("Некорректный боец.", show_alert=True)
+    unit = s.battle.get_unit(unit_id)
+    if unit is None or not unit.is_alive:
+        return await c.answer("Боец не найден.", show_alert=True)
+    side_label = "Наша команда" if unit.side == "player" else "Противник"
+    markup = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="⚔️ Открыть действия", callback_data=f"cell:{unit.position}")],
+        [InlineKeyboardButton(text="↔️ Переместить", callback_data=f"sandbox:move:{unit_id}")],
+        [InlineKeyboardButton(text="🗑 Удалить с поля", callback_data=f"sandbox:remove:{unit_id}")],
+        [InlineKeyboardButton(text="↩️ Назад к полю", callback_data="sandbox:back")],
+    ])
+    await c.answer()
+    await _edit_message(c.message, f"{side_label}: <b>{escape(unit.fighter_name)}</b>\n❤️ {unit.current_health}/{unit.max_health}\n⚔️ Атака: {unit.attack}\nКлетка: {unit.position}", reply_markup=markup)
+
+
+@router.callback_query(F.data.startswith("sandbox:move:"))
+async def sandbox_move_unit(c: CallbackQuery):
+    if c.from_user.id != _TEST_ADMIN_ID:
+        return await c.answer("Эта команда недоступна.", show_alert=True)
+    s, setup = sessions.get(c.from_user.id), _SANDBOX_SETUPS.get(c.from_user.id)
+    try:
+        unit_id = int(c.data.rsplit(":", 1)[1])
+    except ValueError:
+        return await c.answer("Некорректный боец.", show_alert=True)
+    if s is None or setup is None or s.battle.get_unit(unit_id) is None:
+        return await c.answer("Боец не найден.", show_alert=True)
+    setup["move_unit_id"] = unit_id
+    await c.answer("Выбери свободную клетку.")
+    await _edit_message(c.message, "Нажми свободную клетку, чтобы переместить бойца.", reply_markup=_battle_keyboard(s))
+
+
+@router.callback_query(F.data.startswith("sandbox:remove:"))
+async def sandbox_remove_unit(c: CallbackQuery, db_pool):
+    if c.from_user.id != _TEST_ADMIN_ID:
+        return await c.answer("Эта команда недоступна.", show_alert=True)
+    s = sessions.get(c.from_user.id)
+    try:
+        unit_id = int(c.data.rsplit(":", 1)[1])
+    except ValueError:
+        return await c.answer("Некорректный боец.", show_alert=True)
+    if s is None or s.mode != "sandbox" or s.battle.get_unit(unit_id) is None:
+        return await c.answer("Боец не найден.", show_alert=True)
+    s.battle.units.pop(unit_id, None)
+    s.turns.acted_unit_ids.discard(unit_id)
+    s.battle.delayed_events = [e for e in s.battle.delayed_events if e.get("source_id") != unit_id and e.get("target_id") != unit_id]
+    await c.answer("Удалено с поля.")
+    await _update_battle_screen(c.message, db_pool, c.from_user.id, s)
+
+
+@router.callback_query(F.data == "sandbox:back")
+async def sandbox_back_to_board(c: CallbackQuery):
+    if c.from_user.id != _TEST_ADMIN_ID:
+        return await c.answer("Эта команда недоступна.", show_alert=True)
+    s, setup = sessions.get(c.from_user.id), _SANDBOX_SETUPS.get(c.from_user.id)
+    if s is None or setup is None:
+        return await c.answer("Песочница не найдена.", show_alert=True)
+    setup["position"] = None
+    setup["side"] = None
+    await c.answer()
+    await _edit_message(c.message, _battle_text(s) + "\n\nНажми пустую клетку, чтобы добавить участника.", reply_markup=_battle_keyboard(s))
+
+
+@router.callback_query(F.data == "sandbox:chargeall")
+async def sandbox_recharge_all(c: CallbackQuery, db_pool):
+    if c.from_user.id != _TEST_ADMIN_ID:
+        return await c.answer("Эта команда недоступна.", show_alert=True)
+    s = sessions.get(c.from_user.id)
+    if s is None or s.mode != "sandbox":
+        return await c.answer("Активная песочница не найдена.", show_alert=True)
+    s.battle.reset_team_super_charge(100)
+    await c.answer("Супер заряжен на 100%.")
+    await _update_battle_screen(c.message, db_pool, c.from_user.id, s)
+
+
+@router.callback_query(F.data == "sandbox:clear")
+async def sandbox_clear_field(c: CallbackQuery, db_pool):
+    if c.from_user.id != _TEST_ADMIN_ID:
+        return await c.answer("Эта команда недоступна.", show_alert=True)
+    s = sessions.get(c.from_user.id)
+    if s is None or s.mode != "sandbox":
+        return await c.answer("Активная песочница не найдена.", show_alert=True)
+    s.battle.units.clear()
+    s.battle.delayed_events.clear()
+    s.turns.acted_unit_ids.clear()
+    s.turns.current_side = "player"
+    s.battle.reset_team_super_charge(100)
+    setup = _SANDBOX_SETUPS.get(c.from_user.id)
+    if setup:
+        setup["position"] = setup["side"] = setup["move_unit_id"] = None
+    await c.answer("Поле очищено.")
+    await _update_battle_screen(c.message, db_pool, c.from_user.id, s)
 
 
 @router.callback_query(F.data.startswith("sandbox:charge:"))
@@ -552,11 +694,21 @@ def _battle_grid_keyboard(s, placement=False):
             cells[position] = unit
     rows = []
     selected_id = getattr(s, "selected_placement_unit", None) if placement else None
+    sandbox = getattr(s, "mode", "") == "sandbox"
     for row in range(5):
         buttons = []
         for col in range(5):
             pos = row * 5 + col + 1
             unit = cells.get(pos)
+            if sandbox:
+                label = _unit_button_emoji(unit) if unit is not None else "＋"
+                callback = f"sandbox:unit:{unit.unit_id}" if unit is not None else f"sandbox:cell:{pos}"
+                custom_emoji_id = _unit_button_custom_emoji_id(unit) if unit is not None else None
+                if custom_emoji_id:
+                    buttons.append(InlineKeyboardButton(text="ㅤ", icon_custom_emoji_id=custom_emoji_id, callback_data=callback))
+                else:
+                    buttons.append(InlineKeyboardButton(text=label, callback_data=callback))
+                continue
             if placement and selected_id is not None:
                 if unit is not None and unit.unit_id == selected_id:
                     label, callback = "📍", f"place:{selected_id}"
@@ -573,34 +725,28 @@ def _battle_grid_keyboard(s, placement=False):
                     label, callback = _unit_button_emoji(unit), f"place:{unit.unit_id}"
                 elif unit is not None:
                     label, callback = _unit_button_emoji(unit), f"cell:{pos}"
-                elif row >= 3:
-                    label, callback = "ㅤ", "noop"
                 else:
                     label, callback = "ㅤ", "noop"
             elif unit is not None:
                 label, callback = _unit_button_emoji(unit), f"cell:{pos}"
             else:
                 label, callback = "ㅤ", "noop"
-            custom_emoji_id = (
-                _unit_button_custom_emoji_id(unit)
-                if unit is not None and label == _unit_button_emoji(unit)
-                else None
-            )
+            custom_emoji_id = _unit_button_custom_emoji_id(unit) if unit is not None and label == _unit_button_emoji(unit) else None
             if custom_emoji_id:
-                buttons.append(InlineKeyboardButton(
-                    text="ㅤ",
-                    icon_custom_emoji_id=custom_emoji_id,
-                    callback_data=callback,
-                ))
+                buttons.append(InlineKeyboardButton(text="ㅤ", icon_custom_emoji_id=custom_emoji_id, callback_data=callback))
             else:
                 buttons.append(InlineKeyboardButton(text=label, callback_data=callback))
         rows.append(buttons)
-    if placement:
+    if sandbox:
+        rows.append([InlineKeyboardButton(text="⚡ Зарядить супер на 100%", callback_data="sandbox:chargeall")])
+        rows.append([InlineKeyboardButton(text="🧹 Очистить поле", callback_data="sandbox:clear")])
+        rows.append([InlineKeyboardButton(text="🚪 Закрыть песочницу", callback_data="battlecancel")])
+    elif placement:
         rows.append([InlineKeyboardButton(text="✅ Подтвердить", callback_data="placeconfirm")])
     else:
         rows.append([InlineKeyboardButton(text="⏭ Закончить ход", callback_data="endturn")])
         rows.append([InlineKeyboardButton(text="🏳️ Окончить бой", callback_data="finishbattle")])
-    rows.append([InlineKeyboardButton(text="🚪 Отменить бой", callback_data="battlecancel")])
+        rows.append([InlineKeyboardButton(text="🚪 Отменить бой", callback_data="battlecancel")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -1149,13 +1295,18 @@ async def _update_battle_screen(message: Message, db_pool, user_id: int, s, extr
         if drops:
             extra_text = (extra_text + "\n\n" if extra_text else "") + f"🎁 Получено Starr Drop: ×{drops}! Открой раздел «Награды»."
     if getattr(s, "mode", "campaign") == "sandbox":
+        # В песочнице уничтожение одной из сторон не закрывает редактор:
+        # можно добавить новых участников и продолжить проверку.
         if s.battle.is_finished:
-            await _edit_message(message, _battle_text(s) + "\n\n🧪 Тестовый бой завершён. Отправь /sandbox, чтобы выбрать новую пару.", reply_markup=None)
-            return
+            s.battle.is_finished = False
+            s.battle.winner = None
+            s.turns.current_side = "player"
+            s.turns.acted_unit_ids.clear()
+            extra_text = (extra_text + "\n\n" if extra_text else "") + "🧪 Сторона уничтожена. Поле осталось доступно для дальнейших тестов."
         text = _battle_text(s)
         if extra_text:
             text += "\n\n" + extra_text
-        text += "\n\nТвой ход:"
+        text += "\n\nНажми пустую клетку, чтобы добавить участника, или выбери бойца на поле."
         await _edit_message(message, text, reply_markup=_battle_keyboard(s))
         return
     if s.battle.is_finished:
