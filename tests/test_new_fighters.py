@@ -134,6 +134,17 @@ def test_legacy_lou_freeze_progress_migrates_into_shared_freeze_counter():
     assert enemy.effects["freeze_points"].power == 6
 
 
+def test_shared_freeze_counter_decays_and_removes_itself():
+    from game.new_fighters import tick_new_effects
+
+    battle, lou, _, enemy = make_battle("Лу", 225)
+    enemy.effects["freeze_points"] = Effect("freeze_points", 99, 1, lou.unit_id)
+    tick_new_effects(battle, enemy)
+    assert "freeze_points" in enemy.effects
+    tick_new_effects(battle, enemy)
+    assert "freeze_points" not in enemy.effects
+
+
 def test_lou_ice_block_stun_expires_with_its_shield():
     from game.abilities import advance_delayed_events
 
