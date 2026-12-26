@@ -24,7 +24,7 @@ def format_unit_state(unit) -> str:
     if unit.fighter_name == "Вольт":
         level = unit.effects.get("volt_level")
         value = level.power if level is not None else 1
-        return f" {emoji('volt_level', '✦')} ({value})"
+        return f" ⚡ ({value})"
     if unit.fighter_name == "Честер":
         bells = unit.effects.get("chester_bells")
         value = bells.power if bells is not None else 1
