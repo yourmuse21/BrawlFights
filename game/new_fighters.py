@@ -304,11 +304,15 @@ def tick_new_effects(b,unit):
             freeze=legacy
         else:
             freeze.power=min(8,freeze.power+legacy.power)
+    if freeze is not None and freeze.power >= 8:
+        unit.effects.pop("freeze_points", None)
+        b.apply_stun(unit.unit_id, 1, source_id=freeze.source_id)
+        return total
     if freeze and freeze.power>0:
         if freeze.skip_first_tick:freeze.skip_first_tick=False
         else:
             freeze.power-=1
-            if freeze.power<=0:unit.effects.pop("lou_freeze_points",None)
+            if freeze.power<=0:unit.effects.pop("freeze_points",None)
     return total
 
 def tick_new_round_effects(b,side):
