@@ -529,8 +529,18 @@ class Battle:
         # Иммунитет Фрэнка блокирует новые отрицательные эффекты.
         if effect.name in {"poison", "stun", "burn", "slow", "weakness", "silence", "blind", "freeze", "bleed", "damage_taken_up"} and "negative_immunity" in target.effects:
             return False
-        # Повторное наложение заменяет эффект,
-        # а не складывает его длительность или силу.
+        # Поглощающие щиты складываются: сохраняем остаток прочности
+        # и увеличиваем максимальную прочность на величину нового щита.
+        if effect.name == "flat_shield":
+            existing = target.effects.get("flat_shield")
+            if existing is not None:
+                existing.power += effect.power
+                existing.max_power = (existing.max_power if existing.max_power is not None else existing.power - effect.power) + (
+                    effect.max_power if effect.max_power is not None else effect.power
+                )
+                existing.duration = max(existing.duration, effect.duration)
+                return True
+        # Для остальных эффектов повторное наложение заменяет предыдущий.
         target.effects[effect.name] = effect
         return True
 
@@ -585,6 +595,15 @@ class Battle:
             # индивидуального действия союзника, чтобы не терять длительность
             # из-за порядка выбора бойцов.
             if effect.round_based:
+                continue
+
+            # Поглощающий щит теряет 25% максимальной прочности
+            # после каждого хода своего владельца и живёт, пока не исчерпан.
+            if effect.name == "flat_shield":
+                decay = max(1, (effect.max_power or effect.power) * 25 // 100)
+                effect.power = max(0, effect.power - decay)
+                if effect.power <= 0:
+                    del unit.effects[effect_name]
                 continue
 
             # Оглушение уменьшается только при пропуске хода.
