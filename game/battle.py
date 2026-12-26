@@ -659,7 +659,7 @@ class Battle:
 
         return damage_results
 
-    def tick_round_effects(self, side: Side = "player") -> None:
+    def tick_round_effects(self, side: Side = "player") -> dict | None:
         """Уменьшает длительность раундовых эффектов после фазы противников."""
         delayed_activations = []
         for unit in self.get_alive_units(side):
