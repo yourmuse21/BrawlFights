@@ -575,9 +575,7 @@ def _battle_grid_keyboard(s, placement=False):
     if placement:
         rows.append([InlineKeyboardButton(text="✅ Подтвердить", callback_data="placeconfirm")])
     else:
-        if getattr(s, "mode", "") == "sandbox":
-        rows.append([InlineKeyboardButton(text="⚡ Зарядить супер до 100%", callback_data=f"sandbox:charge:{unit.unit_id}")])
-    rows.append([InlineKeyboardButton(text="⏭ Закончить ход", callback_data="endturn")])
+        rows.append([InlineKeyboardButton(text="⏭ Закончить ход", callback_data="endturn")])
         rows.append([InlineKeyboardButton(text="🏳️ Окончить бой", callback_data="finishbattle")])
     rows.append([InlineKeyboardButton(text="🚪 Отменить бой", callback_data="battlecancel")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
@@ -801,6 +799,8 @@ def _fighter_action_keyboard(s, unit):
                 icon_custom_emoji_id=EMOJI_IDS.get("super"),
                 callback_data=f"super:{unit.unit_id}",
             )])
+    if getattr(s, "mode", "") == "sandbox":
+        rows.append([InlineKeyboardButton(text="⚡ Зарядить супер до 100%", callback_data=f"sandbox:charge:{unit.unit_id}")])
     rows.append([InlineKeyboardButton(text="⏭ Закончить ход", callback_data="endturn")])
     rows.append([InlineKeyboardButton(text="ℹ️ Инфо", callback_data="info")])
     rows.append([InlineKeyboardButton(text="↩️ Назад к бойцам", callback_data="battleback")])
