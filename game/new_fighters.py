@@ -145,8 +145,14 @@ def execute_defense(b,uid,tid):
             d=b.apply_attack_damage(uid,enemy.unit_id,healed//2);amount+=d
             if d:affected.append(enemy.unit_id)
     elif n=="Вольт":
-        charge=next((e for e in b.delayed_events if e.get("source_id")==t.unit_id and e.get("kind","").endswith("_basic_charge")),None)
-        if charge:
+        # Усиление Вайта не запускает атаку: оно даёт ему ещё одно облако.
+        if t.fighter_name == "Вайт":
+            clouds = t.effects.get("white_clouds")
+            count = clouds.power if clouds is not None else 0
+            t.effects["white_clouds"] = Effect("white_clouds", 999, min(3, count + 1), uid)
+        else:
+            charge=next((e for e in b.delayed_events if e.get("source_id")==t.unit_id and e.get("kind","").endswith("_basic_charge")),None)
+            if charge:
             charge["remaining_rounds"]=max(0,int(charge.get("remaining_rounds",1))-1)
             if charge["remaining_rounds"]==0:
                 from game.abilities import advance_delayed_events
