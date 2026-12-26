@@ -94,7 +94,7 @@ class BattleViewTests(unittest.TestCase):
 
         board = format_battle_board(battle)
 
-        self.assertIn('emoji-id="5294425646276062725"', board)
+        self.assertIn('<tg-emoji emoji-id="5294425646276062725">⭐</tg-emoji>', board)
         self.assertIn('emoji-id="5294366521756264714"', board)
 
 
