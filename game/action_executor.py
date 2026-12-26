@@ -282,8 +282,8 @@ class ActionExecutor:
             self.battle.charge_super(attacker.unit_id)
             return self._result(unit_id=attacker.unit_id, kind="attack", target_id=selected_target.unit_id, damage=dealt, affected_target_ids=(selected_target.unit_id,) if dealt > 0 else ())
 
-        # Три базовые атаки требуют предварительной зарядки в два полных
-        # раунда. Активные скины выше заменяют эти базовые атаки своими A.
+        # Три базовые атаки: ход запуска показывает 1/2, следующий тик
+        # завершает зарядку (2/2) и сразу выполняет атаку. Активные скины выше заменяют эти базовые атаки своими A.
         charged_specs = {
             "Динамайк": ("dynamike_basic_charge", 48),
             "Фрэнк": ("frank_basic_charge", 50),
@@ -297,7 +297,7 @@ class ActionExecutor:
             self.battle.delayed_events.append({
                 "kind": event_kind, "source_id": attacker.unit_id,
                 "target_id": selected_target.unit_id,
-                "side": attacker.side, "remaining_rounds": 2,
+                "side": attacker.side, "remaining_rounds": 1,
                 "total_rounds": 2, "power": power,
             })
             return self._result(
