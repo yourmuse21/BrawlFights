@@ -327,13 +327,28 @@ def test_chester_joker_heals_selected_ally_and_reports_amount(monkeypatch):
     assert result.description == "Джокер: Ally восстановил 25 HP"
 
 
-def test_chester_joker_self_damage_is_reported(monkeypatch):
+def test_chester_joker_damage_is_applied_to_selected_ally(monkeypatch):
     battle, chester, ally, _ = make_battle("Честер", 195)
     monkeypatch.setattr("game.new_fighters.random.randrange", lambda _: 4)
     result = execute_defense(battle, chester.unit_id, ally.unit_id)
-    assert chester.current_health == 170
-    assert ally.current_health == 100
-    assert result.description == "Джокер: Честер получил 25 урона"
+    assert chester.current_health == 195
+    assert ally.current_health == 75
+    assert result.affected_target_ids == (ally.unit_id,)
+    assert result.description == "Джокер: Ally получил 25 урона"
+
+
+def test_chester_joker_moves_selected_ally_toward_nearest_enemy(monkeypatch):
+    battle, chester, ally, enemy = make_battle("Честер", 195)
+    chester_position = chester.position
+    ally_position = ally.position
+    monkeypatch.setattr("game.new_fighters.random.randrange", lambda _: 2)
+
+    result = execute_defense(battle, chester.unit_id, ally.unit_id)
+
+    assert chester.position == chester_position
+    assert ally.position != ally_position
+    assert result.affected_target_ids == (ally.unit_id,)
+    assert result.description == "Джокер: Ally сделал шаг к ближайшему врагу"
 
 
 
