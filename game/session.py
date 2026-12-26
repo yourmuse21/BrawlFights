@@ -547,6 +547,7 @@ class BattleSessions:
             "affected_target_ids": list(result.affected_target_ids),
             "skipped": result.skipped,
             "shield_applied": result.shield_applied,
+            "description": result.description,
         }
 
     def end_player_turn(self, user_id):
