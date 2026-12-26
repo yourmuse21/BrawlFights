@@ -114,6 +114,9 @@ class Battle:
         self.lucky_drop_earned: bool = False
         self.delayed_events: list[dict] = []
         self.last_attacker_id: int | None = None
+        # Последний противник, который реально атаковал бойца нашей стороны.
+        # Используется турелью Айси в начале следующей фазы игрока.
+        self.last_enemy_attacker_id: int | None = None
         # Endless mode suppresses the normal victory condition when a wave is cleared.
         self.endless_mode: bool = False
 
