@@ -1562,47 +1562,46 @@ async def select_attack(c: CallbackQuery, db_pool):
         c.data,
     )
 
+    # Подтверждаем нажатие до восстановления сессии и расчёта целей:
+    # Telegram ограничивает время жизни callback query.
+    try:
+        await c.answer()
+    except Exception:
+        logger.debug("SELECT_ATTACK: callback query уже недействителен", exc_info=True)
+
     try:
         s = await _get_or_restore_session(c.from_user.id, db_pool)
 
         if not s:
-            return await c.answer("Бой не найден.", show_alert=True)
+            return await _edit_message(c.message, "Бой не найден. Вернись в меню боя.")
 
         if not s.placement_complete:
-            return await c.answer(
-                "Сначала заверши расстановку бойцов.",
-                show_alert=True,
-            )
+            return await _edit_message(c.message, "Сначала заверши расстановку бойцов.")
 
         uid = int(c.data.split(":", 1)[1])
         unit = s.battle.get_unit(uid)
 
         if unit is None:
-            return await c.answer("Боец не найден.", show_alert=True)
+            return await _edit_message(c.message, "Боец не найден.")
 
         if unit.side != "player":
-            return await c.answer("Это не твой боец.", show_alert=True)
+            return await _edit_message(c.message, "Это не твой боец.")
 
         pending_ids = {
             x.unit_id for x in s.turns.get_pending_units()
         }
 
         if uid not in pending_ids:
-            return await c.answer(
-                "Этот боец уже не может действовать.",
-                show_alert=True,
-            )
+            return await _edit_message(c.message, "Этот боец уже не может действовать.")
 
         if unit.fighter_name == "Вайт":
             result, s = sessions.act(c.from_user.id, uid, None)
-            await c.answer("Облако создано!")
             return await _update_battle_screen(c.message, db_pool, c.from_user.id, s)
         if unit.fighter_name == "Наджия":
             targets = get_available_targets(s.battle, unit, attack_type="piercing")
-            if not targets: return await c.answer("Нет доступных целей.", show_alert=True)
+            if not targets: return await _edit_message(c.message, "Нет доступных целей.")
             rows = [[InlineKeyboardButton(text=f"{u.fighter_name} · {u.current_health}/{u.max_health} HP", callback_data=f"nadjiyavase:{uid}:{u.unit_id}")] for u in targets]
             rows.append([InlineKeyboardButton(text="↩️ Назад к действиям", callback_data=f"actionback:{uid}")])
-            await c.answer()
             return await _edit_message(c.message, "Выбери врага для вазы:", reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
         targets = get_available_targets(s.battle, unit)
 
@@ -1613,18 +1612,13 @@ async def select_attack(c: CallbackQuery, db_pool):
         )
 
         if not targets:
-            return await c.answer(
-                "Нет доступных целей.",
-                show_alert=True,
-            )
+            return await _edit_message(c.message, "Нет доступных целей.")
 
         from game.character_info import SKIN_ABILITIES
 
         attack_name = SKIN_ABILITIES.get(
             unit.skin_name, {}
         ).get("attack_name", "обычную атаку")
-
-        await c.answer()
 
         await _edit_message(
             c.message,
@@ -1646,9 +1640,12 @@ async def select_attack(c: CallbackQuery, db_pool):
         )
 
         try:
-            await c.answer(
-                f"Ошибка открытия целей: {type(exc).__name__}",
-                show_alert=True,
+            await _edit_message(
+                c.message,
+                f"Не удалось открыть выбор цели ({type(exc).__name__}). Нажми «Назад к бойцам» и попробуй ещё раз.",
+                reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                    [InlineKeyboardButton(text="↩️ Назад к бойцам", callback_data="battleback")]
+                ]),
             )
         except Exception:
             logger.exception("Не удалось показать ошибку SELECT_ATTACK")
@@ -1830,19 +1827,24 @@ async def nadjiya_snake_callback(c: CallbackQuery, db_pool):
 
 @router.callback_query(F.data.startswith("hit:"))
 async def hit_target(c: CallbackQuery, db_pool):
+    # Сразу подтверждаем нажатие, до загрузки сессии и выполнения атаки.
+    try:
+        await c.answer()
+    except Exception:
+        logger.debug("HIT_TARGET: callback query уже недействителен", exc_info=True)
+
     s = await _get_or_restore_session(c.from_user.id, db_pool)
     if not s:
-        return await c.answer("Бой не найден.", show_alert=True)
+        return await _edit_message(c.message, "Бой не найден.")
     if not s.placement_complete:
-        return await c.answer("Сначала заверши расстановку бойцов.", show_alert=True)
+        return await _edit_message(c.message, "Сначала заверши расстановку бойцов.")
 
     _, uid, tid = c.data.split(":")
     try:
         result, s = sessions.act(c.from_user.id, int(uid), int(tid))
     except (ValueError, RuntimeError) as e:
-        return await c.answer(str(e), show_alert=True)
+        return await _edit_message(c.message, str(e))
 
-    await c.answer()
     tutorial_messages = []
 
     if s.level == 1:
