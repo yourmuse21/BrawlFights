@@ -59,6 +59,8 @@ def execute_attack(b,a,t,secondary_target_id=None):
             total+=b.apply_attack_damage(a.unit_id,t.unit_id,9); _freeze(b,a,t,1)
         hit=[t.unit_id]
     elif n=="Наджия":
+        # Запоминаем клетку попадания вазы: супер использует её как точку призыва.
+        a.effects["nadjiya_vase_position"]=Effect("nadjiya_vase_position",999,t.position,a.unit_id)
         col=get_column(t.position); row=get_row(t.position); direction=-1 if a.side=="player" else 1
         line=[t]
         rr=row+direction
@@ -206,9 +208,11 @@ def execute_defense(b,uid,tid):
 def _spawn(b,a,name,hp,pos):
     if not pos or b.get_unit_at(pos):return None
     uid=max(b.units,default=0)+1;u=BattleUnit(uid,name,a.side,pos,hp,0,is_summon=True);b.add_unit(u);return u
-def _free_near(b,u):
-    choices=[(abs(get_row(p)-get_row(u.position))+abs(get_column(p)-get_column(u.position)),p) for p in range(1,26) if b.get_unit_at(p) is None]
+def _free_near_position(b,position):
+    choices=[(abs(get_row(p)-get_row(position))+abs(get_column(p)-get_column(position)),p) for p in range(1,26) if b.get_unit_at(p) is None]
     return min(choices)[1] if choices else None
+def _free_near(b,u):
+    return _free_near_position(b,u.position)
 def create_super(name):
     def run(b,uid,tid):
         a=b.get_unit(uid);enemies=_enemies(b,a);allies=_allies(b,a);hit=[];total=0
@@ -218,10 +222,17 @@ def create_super(name):
         elif name=="Лу":
             for e in enemies:total+=b.apply_attack_damage(uid,e.unit_id,15);_freeze(b,a,e,4);hit.append(e.unit_id)
         elif name=="Наджия":
-            anchor=b.get_unit(tid) if tid is not None else a
-            if anchor is None or not anchor.is_alive or anchor.side==a.side:anchor=a
+            # Если в этом действии была брошена ваза — используем её точку
+            # попадания. Иначе ставим змей перед Наджией, со стороны врагов.
+            vase_position=a.effects.pop("nadjiya_vase_position",None)
+            if vase_position is not None:
+                anchor_position=vase_position.power
+            else:
+                direction=-1 if a.side=="player" else 1
+                front_row=get_row(a.position)+direction
+                anchor_position=(front_row*5+get_column(a.position)+1) if 0<=front_row<5 else a.position
             for _ in range(3):
-                pos=_free_near(b,anchor)
+                pos=_free_near_position(b,anchor_position)
                 if pos is None:break
                 snake=_spawn(b,a,"Змея Наджии",8,pos)
                 if snake:snake.effects["snake_poison"]=Effect("snake_poison",99,5,uid);hit.append(snake.unit_id)
@@ -340,6 +351,18 @@ def tick_new_round_effects(b,side):
                 if effect.duration <= 0:
                     ally.effects.pop(key, None)
 
+        # Змеи, призванные в прошлый ход, срабатывают только в начале
+        # следующего хода игрока: отравляют всех врагов и исчезают.
+        for snake in list(b.get_alive_units("player")):
+            if snake.is_summon and snake.fighter_name=="Змея Наджии":
+                marker=snake.effects.get("snake_poison")
+                source_id=marker.source_id if marker and marker.source_id is not None else snake.unit_id
+                for enemy in list(b.get_alive_units("enemy")):
+                    _stack(enemy,"nadjiya_poison",5,2,source_id)
+                snake.current_health=0
+                snake.is_alive=False
+                snake.effects.clear()
+
         turrets=[u for u in b.get_alive_units() if u.is_summon and u.fighter_name=="Снежная турель"]
         target=b.get_unit(getattr(b,"last_enemy_attacker_id",None))
         if target is not None and target.is_alive and target.side=="enemy" and turrets:
@@ -365,7 +388,3 @@ def tick_new_round_effects(b,side):
                 }
         return None
     if side!="enemy":return None
-    for snake in list(b.get_alive_units()):
-        if snake.is_summon and snake.fighter_name=="Змея Наджии" and snake.side=="player":
-            for enemy in list(b.get_alive_units("enemy")):_stack(enemy,"nadjiya_poison",5,2,snake.effects.get("snake_poison").source_id if snake.effects.get("snake_poison") else snake.unit_id)
-            snake.current_health=0;snake.is_alive=False;snake.effects.clear()
