@@ -99,7 +99,57 @@ def test_lou_three_hits_add_three_freeze_points():
     battle, lou, _, enemy = make_battle("Лу", 225)
     result = execute_attack(battle, lou, enemy)
     assert result.damage == 27
-    assert enemy.effects["lou_freeze_points"].power == 3
+    assert enemy.effects["freeze_points"].power == 3
+
+
+def test_freeze_points_are_shared_between_lou_icy_and_sky():
+    from game.new_fighters import _freeze
+
+    battle = Battle()
+    lou = BattleUnit(1, "Лу", "player", 21, 225, 20)
+    icy = BattleUnit(2, "Айси", "player", 22, 190, 20)
+    sky = BattleUnit(3, "Скай", "player", 23, 200, 20)
+    enemy = BattleUnit(101, "Dummy", "enemy", 5, 500, 0)
+    for unit in (lou, icy, sky, enemy):
+        battle.add_unit(unit)
+
+    _freeze(battle, lou, enemy, 3)
+    _freeze(battle, icy, enemy, 2)
+    _freeze(battle, sky, enemy, 2)
+
+    assert enemy.effects["freeze_points"].power == 7
+    _freeze(battle, icy, enemy, 1)
+    assert "freeze_points" not in enemy.effects
+    assert enemy.effects["stun"].source_id == icy.unit_id
+
+
+def test_legacy_lou_freeze_progress_migrates_into_shared_freeze_counter():
+    from game.new_fighters import _freeze
+
+    battle, lou, _, enemy = make_battle("Лу", 225)
+    enemy.effects["lou_freeze_points"] = Effect("freeze_points", 99, 4, lou.unit_id)
+    _freeze(battle, lou, enemy, 2)
+
+    assert "lou_freeze_points" not in enemy.effects
+    assert enemy.effects["freeze_points"].power == 6
+
+
+def test_lou_ice_block_stun_expires_with_its_shield():
+    from game.abilities import advance_delayed_events
+
+    battle, lou, ally, _ = make_battle("Лу", 225)
+    execute_defense(battle, lou.unit_id, ally.unit_id)
+    advance_delayed_events(battle, side="player")
+
+    assert "stun" in ally.effects
+    assert "lou_ice_block_shield" in ally.effects
+
+    battle.tick_round_effects("player")
+    assert "stun" in ally.effects
+    battle.tick_round_effects("player")
+
+    assert "lou_ice_block_shield" not in ally.effects
+    assert "stun" not in ally.effects
 
 
 def test_vince_starts_with_one_moth_and_gains_one_at_each_player_turn_start():
