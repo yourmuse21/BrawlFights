@@ -1116,7 +1116,7 @@ def _battle_text(s):
         elif kind == "defend":
             action_text = "применил защиту"
         elif kind == "defensive":
-            action_text = "применил защитную способность"
+            action_text = last.get("description") or "применил защитную способность"
         else:
             action_text = "совершил действие"
         targets = [
@@ -1727,13 +1727,6 @@ async def select_defensive(c: CallbackQuery, db_pool):
         await c.answer("Защитная способность применена!")
         await _update_battle_screen(c.message, db_pool, c.from_user.id, s)
         return
-    if unit.fighter_name == "Честер":
-        try:
-            _, s = sessions.use_defensive(c.from_user.id, uid, None)
-        except (ValueError, RuntimeError) as exc:
-            return await c.answer(str(exc), show_alert=True)
-        await c.answer("Джокер применён!")
-        return await _update_battle_screen(c.message, db_pool, c.from_user.id, s)
     await c.answer()
     from game.character_info import SKIN_ABILITIES
     defense_name = SKIN_ABILITIES.get(unit.skin_name, {}).get("defense_name", "защитной способностью")
@@ -1750,8 +1743,12 @@ async def apply_defensive_target(c: CallbackQuery, db_pool):
         _, s = sessions.use_defensive(c.from_user.id, int(uid), int(tid))
     except (ValueError, RuntimeError) as exc:
         return await c.answer(str(exc), show_alert=True)
-    await c.answer("Защитная способность применена!")
-    if s.level == 2 and s.battle.get_unit(int(uid)).fighter_name == "Шелли":
+    actor = s.battle.get_unit(int(uid))
+    if actor is not None and actor.fighter_name == "Честер":
+        await c.answer(s.last_action.get("description", "Джокер применён!") if s.last_action else "Джокер применён!")
+    else:
+        await c.answer("Защитная способность применена!")
+    if s.level == 2 and actor is not None and actor.fighter_name == "Шелли":
         await _transition_tutorial_step(db_pool, c.from_user.id, "level2_select_defense", "level2_fighting")
     await _update_battle_screen(c.message, db_pool, c.from_user.id, s)
 
