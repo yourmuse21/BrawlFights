@@ -164,6 +164,49 @@ class BattleSessions:
         self.sessions[user_id]=BattleSession(user_id,level,battle,turns,executor,EnemyAI())
         return self.sessions[user_id]
 
+    def create_sandbox(self, user_id, fighter, enemy):
+        """Создаёт изолированный тестовый бой: один выбранный боец против одного врага."""
+        from game.campaign import ENEMY_STATS
+        if not fighter or not enemy:
+            raise ValueError("Нужно выбрать бойца и противника.")
+        enemy_stats = ENEMY_STATS.get(enemy)
+        if enemy_stats is None:
+            raise ValueError("Такого противника нет в каталоге песочницы.")
+
+        battle = Battle(tutorial=False)
+        battle.campaign_level = 3
+        battle.super_charge_per_attack = 9
+        player_unit = BattleUnit(
+            1, fighter["name"], "player", 21,
+            int(fighter["base_health"]), int(fighter["base_attack"]),
+            skin_name=str(fighter.get("active_skin_name") or "default"),
+        )
+        enemy_unit = BattleUnit(
+            101, enemy, "enemy", 5,
+            int(enemy_stats["health"]), int(enemy_stats["attack"]),
+            attack_hits=int(enemy_stats.get("attack_hits", 1)),
+        )
+        battle.add_unit(player_unit)
+        battle.add_unit(enemy_unit)
+        battle.reset_team_super_charge(100)
+
+        turns = TurnManager(battle)
+        executor = ActionExecutor(battle, turns)
+        register_core_abilities(executor, {
+            "shelly_super": 70, "shelly_splash": 35,
+            "el_primo_super": 55, "piper_super": 55,
+            "poco_heal_amount": 95, "mortis_super": 50,
+            "frank_super": 105, "frank_stun_duration": 2,
+        })
+        register_defensive_abilities(executor)
+        register_new_fighters(executor)
+        session = BattleSession(
+            user_id, 3, battle, turns, executor, EnemyAI(),
+            placement_complete=True, mode="sandbox",
+        )
+        self.sessions[user_id] = session
+        return session
+
     def create_roborrubka(self, user_id, fighters):
         """Создаёт бесконечный бой на базе стандартной боевой системы."""
         import random
