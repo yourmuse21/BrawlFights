@@ -8,9 +8,9 @@ from game.targeting import get_row, get_column
 NAMES=("Байрон","Лу","Наджия","Винс","Спайк","Вольт","Честер","Вайт","Айси","Скай")
 SUPER_IDS={"Байрон":"byron_super","Лу":"lou_super","Наджия":"nadjiya_super","Винс":"vince_super","Спайк":"spike_super","Вольт":"volt_super","Честер":"chester_super","Вайт":"white_super","Айси":"icy_super","Скай":"sky_super"}
 
-def _result(actor,target=None,damage=0,affected=(),kind="attack",extra_action=False):
+def _result(actor,target=None,damage=0,affected=(),kind="attack",extra_action=False,description=None):
     return ActionResult(unit_id=actor.unit_id,kind=kind,target_id=target,damage=damage,
-        affected_target_ids=tuple(dict.fromkeys(affected)),extra_action=extra_action)
+        affected_target_ids=tuple(dict.fromkeys(affected)),extra_action=extra_action,description=description)
 def _enemies(b,a): return b.get_alive_units("enemy" if a.side=="player" else "player")
 def _allies(b,a): return b.get_alive_units(a.side)
 def _stack(u,name,power,duration,source):
@@ -133,7 +133,7 @@ def execute_defense(b,uid,tid):
     a=b.get_unit(uid)
     if a is None or not a.is_alive:raise ValueError("Боец не найден.")
     n=a.fighter_name
-    t=a if n=="Честер" else _ally(b,a,tid)
+    t=_ally(b,a,tid)
     affected=[t.unit_id]; amount=0
     if n=="Байрон":
         amount=-b.heal(t.unit_id,7)
@@ -172,13 +172,27 @@ def execute_defense(b,uid,tid):
                 amount=b.apply_attack_damage(t.unit_id,enemy.unit_id,max(1,t.attack//2));affected.append(enemy.unit_id)
     elif n=="Честер":
         roll=random.randrange(5)
-        if roll==0:amount=-b.heal(t.unit_id,25)
-        elif roll==1:t.effects["chester_flat_damage"]=Effect("chester_flat_damage",1,20,uid,True)
+        if roll==0:
+            amount=-b.heal(t.unit_id,25)
+            description=f"Джокер: лечение союзника ({t.fighter_name})"
+        elif roll==1:
+            t.effects["chester_flat_damage"]=Effect("chester_flat_damage",1,20,uid,True)
+            description=f"Джокер: +20% к урону следующей атаки ({t.fighter_name})"
         elif roll==2:
             enemies=_enemies(b,a)
-            if enemies:_step(b,a,min(enemies,key=lambda u:abs(u.position-a.position)))
-        elif roll==3:t.effects["percent_shield"]=Effect("percent_shield",1,20,uid,True)
-        else:amount=b.apply_damage(uid,25);affected.append(uid)
+            if enemies:
+                _step(b,a,min(enemies,key=lambda u:abs(u.position-a.position)))
+                affected=[uid]
+                description="Джокер: Честер сделал шаг к ближайшему врагу"
+            else:
+                description="Джокер: врагов нет, перемещение не выполнено"
+        elif roll==3:
+            t.effects["percent_shield"]=Effect("percent_shield",1,20,uid,True)
+            description=f"Джокер: щит −20% входящего урона ({t.fighter_name})"
+        else:
+            amount=b.apply_damage(uid,25)
+            affected=[uid]
+            description="Джокер: Честер получил 25 урона"
     elif n=="Вайт":
         missing=max(0,t.max_health-t.current_health)
         healed=b.heal(t.unit_id,missing*55//100);amount=-healed
@@ -203,7 +217,7 @@ def execute_defense(b,uid,tid):
         amount=b.apply_damage(t.unit_id,max(1,t.current_health*13//100))
         a.effects["sky_next_damage"]=Effect("sky_next_damage",999,amount,uid)
     else:raise ValueError("Защитная способность не найдена.")
-    return _result(a,t.unit_id,amount,affected,"defensive")
+    return _result(a,t.unit_id,amount,affected,"defensive",description=description if n=="Честер" else None)
 
 def _spawn(b,a,name,hp,pos):
     if not pos or b.get_unit_at(pos):return None
