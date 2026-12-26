@@ -281,6 +281,20 @@ def tick_new_effects(b,unit):
     return total
 
 def tick_new_round_effects(b,side):
+    # tick_round_effects("player") вызывается после вражеской фазы,
+    # то есть в начале нового хода игрока: турель стреляет именно здесь.
+    if side=="player":
+        turrets=[u for u in b.get_alive_units() if u.is_summon and u.fighter_name=="Снежная турель"]
+        target=b.get_unit(getattr(b,"last_enemy_attacker_id",None))
+        if target is not None and target.is_alive and target.side=="enemy":
+            owners=[u for u in b.get_alive_units("player") if u.fighter_name=="Айси"]
+            for turret in turrets:
+                if not target.is_alive:
+                    break
+                b.apply_attack_damage(turret.unit_id,target.unit_id,14)
+                if target.is_alive and owners and random.random()<.25:
+                    _freeze(b,owners[0],target,2)
+        return
     if side!="enemy":return
     for v in b.get_alive_units("player"):
         if v.fighter_name=="Винс":
@@ -289,13 +303,3 @@ def tick_new_round_effects(b,side):
         if snake.is_summon and snake.fighter_name=="Змея Наджии" and snake.side=="player":
             for enemy in list(b.get_alive_units("enemy")):_stack(enemy,"nadjiya_poison",5,2,snake.effects.get("snake_poison").source_id if snake.effects.get("snake_poison") else snake.unit_id)
             snake.current_health=0;snake.is_alive=False;snake.effects.clear()
-    turrets=[u for u in b.get_alive_units() if u.is_summon and u.fighter_name=="Снежная турель"]
-    if turrets:
-        owners=[u for u in b.get_alive_units("player") if u.fighter_name=="Айси"]
-        target=b.get_unit(getattr(b,"last_attacker_id",None))
-        if target is None or not target.is_alive:
-            foes=b.get_alive_units("enemy");target=foes[0] if foes else None
-        if target:
-            for turret in turrets:
-                b.apply_attack_damage(turret.unit_id,target.unit_id,14)
-                if target.is_alive and owners and random.random()<.25:_freeze(b,owners[0],target,2)
