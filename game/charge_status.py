@@ -32,7 +32,7 @@ def get_charge_statuses(battle, unit) -> list[str]:
             }:
                 total = max(1, int(event.get("total_rounds", 2)))
                 # Первый ход уже потрачен на запуск зарядки.
-                progress = min(total, max(1, total - remaining + (1 if kind == "lou_ice_block_charge" else 0)))
+                progress = min(total, max(1, total - remaining))
                 statuses.append(f"{label} · {progress}/{total}")
             else:
                 total = int(event.get("total_rounds", 0) or 0)
