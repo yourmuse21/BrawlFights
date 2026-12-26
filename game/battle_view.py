@@ -29,8 +29,15 @@ def format_battle_board(battle: Battle) -> str:
                     shield_parts.append(f"{emoji('shield', '🛡️')}({effect.power}/{maximum})")
                 elif effect.name == "percent_shield":
                     shield_parts.append(f"{emoji('shield', '🛡️')} −{effect.power}%")
+            state_parts = []
+            for key in ("vince_moths", "volt_level", "white_clouds", "chester_bells"):
+                state = unit.effects.get(key)
+                if state: state_parts.append(f"✦ {state.power}" if key == "volt_level" else f"({state.power})")
+            freeze = unit.effects.get("lou_freeze_points")
+            if freeze and freeze.power: state_parts.append(f"❄️ ({freeze.power}/8)")
+            state_text = " " + " ".join(state_parts) if state_parts else ""
             shield_text = f" · {' '.join(shield_parts)}" if shield_parts else ""
-            legend.append(f"{marker} — {portrait} {unit.fighter_name}{skin}{shield_text}")
+            legend.append(f"{marker} — {portrait} {unit.fighter_name}{state_text}{skin}{shield_text}")
             for cell in unit.occupied_positions:
                 if cell in cells:
                     raise ValueError(f"Клетка {cell} занята несколькими сущностями.")

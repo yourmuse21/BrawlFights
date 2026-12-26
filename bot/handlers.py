@@ -647,13 +647,13 @@ def _fighter_action_keyboard(s, unit):
             "Пайпер": "Мерри Поппинс", "Поко": "Музыкальный аккорд",
             "Динамайк": "Большой взрыв", "Мортис": "Порождение ночи",
             "Ева": "В атаку, дети!", "Фрэнк": "Гроссмейстерский удар",
-            "Тик": "Головоломка",
+            "Тик": "Головоломка", "Байрон":"Микстура", "Лу":"М-м-мороз", "Наджия":"Змеетресение", "Винс":"Мои маленькие друзья", "Спайк":"Пол — это кактус!", "Вольт":"Суперпрыжок", "Честер":"Что в коробке?", "Вайт":"Как в тумане", "Айси":"Снежная турель", "Скай":"Каток",
         }
         super_id = {
             "Шелли": "shelly_super", "Эль Примо": "el_primo_super",
             "Пайпер": "piper_super", "Поко": "poco_super",
             "Динамайк": "dynamike_super", "Мортис": "mortis_super",
-            "Ева": "eve_super", "Фрэнк": "frank_super", "Тик": "tick_super",
+            "Ева": "eve_super", "Фрэнк": "frank_super", "Тик": "tick_super", "Байрон":"byron_super", "Лу":"lou_super", "Наджия":"nadjiya_super", "Винс":"vince_super", "Спайк":"spike_super", "Вольт":"volt_super", "Честер":"chester_super", "Вайт":"white_super", "Айси":"icy_super", "Скай":"sky_super",
         }.get(unit.fighter_name)
         if super_id and super_id in s.executor.ability_handlers:
             rows.append([InlineKeyboardButton(
@@ -741,7 +741,7 @@ def _info_text(s, unit):
             "silence": "Запрет суперспособности",
             "skin_charge_dynamike": "Зарядка магической защиты",
             "poison": "Яд",
-            "stun": "Оглушение",
+            "stun": "Оглушение", "byron_poison":"Ядовитый токсин", "nadjiya_poison":"Змеиный яд", "chester_poison":"Яд Честера", "freeze_points":"Заморозка", "vince_mark":"Метка Винса", "vince_moths":"Мотыльки", "volt_level":"Уровень Вольта", "white_clouds":"Облака", "chester_bells":"Бубенцы", "icy_shield":"Ледяной щит",
         }
         for effect in unit.effects.values():
             if effect.name == "skin_charge_dynamike":

@@ -108,6 +108,7 @@ class Battle:
         self.unit_action_counts: dict[int, int] = {}
         self.lucky_drop_earned: bool = False
         self.delayed_events: list[dict] = []
+        self.last_attacker_id: int | None = None
         # Endless mode suppresses the normal victory condition when a wave is cleared.
         self.endless_mode: bool = False
 
@@ -263,7 +264,7 @@ class Battle:
         # Поглощающий щит принимает урон после процентного снижения.
         # Его power — оставшаяся прочность; max_power нужен для отображения.
         for key, shield in list(target.effects.items()):
-            if shield.name != "flat_shield" or actual_damage <= 0:
+            if shield.name not in {"flat_shield", "icy_shield"} or actual_damage <= 0:
                 continue
             absorbed = min(actual_damage, shield.power)
             shield.power -= absorbed
@@ -334,6 +335,9 @@ class Battle:
         import random
         damage = base_damage * 110 // 100 if attacker.rage_active else base_damage
         damage += attacker.damage_bonus
+        mark = target.effects.get("vince_mark")
+        if attacker.fighter_name == "Винс" and mark is not None:
+            damage = damage * (100 + mark.power) // 100
 
         # Временные усиления и ослабления обычных атак.
         weaknesses = [
@@ -363,8 +367,21 @@ class Battle:
         if any(e.get("id") == "dodge" and random.random() < 0.05 for e in target.gear_effects):
             return 0
 
+        self.last_attacker_id = attacker_id
         actual = self.apply_damage(target_id, damage)
         if actual > 0 and attacker.is_alive:
+            clouds = target.effects.get("white_clouds")
+            if clouds is not None and clouds.power > 0:
+                clouds.power -= 1
+                self.apply_damage(attacker_id, 28)
+                if clouds.power <= 0: target.effects.pop("white_clouds", None)
+            if target.fighter_name == "Вайт" and target.current_health * 2 < target.max_health and "white_passive_used" not in target.effects:
+                import random
+                allies = [u for u in self.get_alive_units(target.side) if u.unit_id != target.unit_id]
+                if allies:
+                    ally = random.choice(allies)
+                    ally.effects["white_dodge"] = Effect("dodge_chance", 1, 35, target.unit_id, True)
+                    target.effects["white_passive_used"] = Effect("white_passive_used", 1, 0, target.unit_id, True)
             if not self.lucky_drop_earned and any(e.get("id") == "lucky_drop" and random.random() < 0.01 for e in attacker.gear_effects):
                 self.lucky_drop_earned = True
             vamp = attacker.effects.get("damage_vampirism")
@@ -582,11 +599,17 @@ class Battle:
         damage_results = []
 
         if poison is not None:
-            damage = self.apply_damage(unit_id, poison.power)
+            poison_damage = poison.power * 80 // 100 if unit.fighter_name == "Наджия" else poison.power
+            damage = self.apply_damage(unit_id, poison_damage)
             damage_results.append(damage)
 
             if not unit.is_alive:
                 return damage_results
+
+        from game.new_fighters import tick_new_effects
+        extra_damage = tick_new_effects(self, unit)
+        if extra_damage: damage_results.append(extra_damage)
+        if not unit.is_alive: return damage_results
 
         for effect_name in list(unit.effects):
             effect = unit.effects[effect_name]
@@ -604,6 +627,9 @@ class Battle:
                 effect.power = max(0, effect.power - decay)
                 if effect.power <= 0:
                     del unit.effects[effect_name]
+                continue
+
+            if effect.name in {"byron_poison","nadjiya_poison","chester_poison","snake_poison","byron_heal","vince_heal","white_regen"}:
                 continue
 
             # Оглушение уменьшается только при пропуске хода.
@@ -637,6 +663,8 @@ class Battle:
                     del unit.effects[key]
                     if effect.name == "skin_charge_dynamike":
                         delayed_activations.append((unit.unit_id, effect.power))
+        from game.new_fighters import tick_new_round_effects
+        tick_new_round_effects(self, side)
         # Активируем отложенные эффекты после уменьшения всех длительностей,
         # чтобы щит и усиление не теряли ход из-за порядка клеток на поле.
         for source_id, target_id in delayed_activations:

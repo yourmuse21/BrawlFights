@@ -35,6 +35,7 @@ class ActionResult:
     winner: str | None = None
     affected_target_ids: tuple[int, ...] = ()
     movements: tuple[UnitMovement, ...] = ()
+    extra_action: bool = False
 
 
 @dataclass
@@ -157,7 +158,7 @@ class ActionExecutor:
         # периодические эффекты: яд может победить бойца в конце его хода,
         # но это не должно отменять уже совершённое действие или ломать фазу.
         if not self.battle.is_finished:
-            self.turn_manager.complete_action(unit.unit_id)
+            self.turn_manager.complete_action(unit.unit_id, allow_extra_action=result.extra_action)
         if not self.battle.is_finished:
             self.battle.tick_effects(unit.unit_id)
             # Эффект в конце действия может добить последнего бойца,
@@ -179,6 +180,8 @@ class ActionExecutor:
         # Тик и Динамайк могут выбрать любую цель напрямую, Поко поражает
         # всю вертикальную линию выбранной цели. Остальные остаются обычными.
         attack_type = action.attack_type
+        if attack_type == "normal" and attacker.side == "player" and attacker.fighter_name in {"Байрон","Лу","Наджия","Винс","Спайк","Вольт","Честер","Вайт","Айси","Скай"}:
+            attack_type = "direct"
         if attack_type == "normal" and attacker.side == "player":
             if attacker.fighter_name in {"Тик", "Динамайк"}:
                 attack_type = "direct"
@@ -216,6 +219,15 @@ class ActionExecutor:
 
         if not targets:
             raise ValueError("Нет доступных целей для атаки.")
+
+        if attacker.side == "player":
+            from game.new_fighters import execute_attack
+            custom_result = execute_attack(self.battle, attacker, selected_target)
+            if custom_result is not None:
+                self.battle.charge_super(attacker.unit_id)
+                custom_result.battle_finished = self.battle.is_finished
+                custom_result.winner = self.battle.winner
+                return custom_result
 
         # У активного скина обычная атака A заменяется его авторским действием.
         if attacker.side == "player" and attacker.skin_name != "default":

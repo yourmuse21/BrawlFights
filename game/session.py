@@ -4,6 +4,7 @@ from game.turn_manager import TurnManager
 from game.action_executor import ActionExecutor, ActionCommand
 from game.abilities import register_core_abilities, advance_delayed_events
 from game.defensive_abilities import register_defensive_abilities
+from game.new_fighters import register_new_fighters
 from game.ai import EnemyAI, AIOption
 from game.targeting import get_available_targets
 
@@ -159,6 +160,7 @@ class BattleSessions:
             "frank_super": 105, "frank_stun_duration": 2,
         })
         register_defensive_abilities(executor)
+        register_new_fighters(executor)
         self.sessions[user_id]=BattleSession(user_id,level,battle,turns,executor,EnemyAI())
         return self.sessions[user_id]
 
@@ -302,6 +304,7 @@ class BattleSessions:
             "roborrubka_defeats_awarded": s.roborrubka_defeats_awarded,
             "roborrubka_bosses_spawned": s.roborrubka_bosses_spawned,
             "delayed_events": b.delayed_events,
+            "last_attacker_id": getattr(b, "last_attacker_id", None),
             "units": [{
                 "unit_id": u.unit_id, "fighter_name": u.fighter_name,
                 "side": u.side, "position": u.position,
@@ -347,6 +350,7 @@ class BattleSessions:
         battle.poko_rescue_on_drop = bool(data.get("poko_rescue_on_drop", False))
         battle.lucky_drop_earned = bool(data.get("lucky_drop_earned", False))
         battle.delayed_events = list(data.get("delayed_events", []))
+        battle.last_attacker_id = data.get("last_attacker_id")
         battle.special_turn_limits = {int(k): int(v) for k, v in data.get("special_turn_limits", {}).items()}
         battle.unit_action_counts = {int(k): int(v) for k, v in data.get("unit_action_counts", {}).items()}
         old_formation = int(data.get("formation_version", 1)) < 2
