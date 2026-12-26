@@ -884,6 +884,13 @@ class BattleSessions:
             resolved_charges = advance_delayed_events(b, side="player")
             if resolved_charges:
                 s.last_action = resolved_charges[-1]
+                # Заряженная базовая атака уже сработала на отметке 2/2:
+                # действие бойца считается потраченным в новом раунде.
+                for resolved in resolved_charges:
+                    source_id = resolved.get("unit_id")
+                    source = b.get_unit(int(source_id)) if source_id is not None else None
+                    if source is not None and source.side == "player" and t.current_side == "player":
+                        t.acted_unit_ids.add(source.unit_id)
 
             # Заряжаемая базовая атака занимает действие не только в момент
             # запуска, но и в следующий ход подготовки. Автоматически
@@ -907,9 +914,9 @@ class BattleSessions:
                     # Сразу после этого шага зарядка доходит до 2/2 и атака
                     # разрешается ДО следующей фазы врагов.
                     if b.consume_stun(player.unit_id):
-                        for event in b.delayed_events:
-                            if event.get("source_id") == player.unit_id and event.get("kind", "").endswith("_basic_charge"):
-                                event["pause_next_tick"] = True
+                        # Оглушение тратит действие, но не задерживает уже
+                        # заряженную атаку: она срабатывает по своему таймеру.
+                        pass
                     t.complete_action(player.unit_id)
                     auto_completed_charge = True
                     if player.is_alive:
