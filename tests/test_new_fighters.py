@@ -307,14 +307,33 @@ def test_nadjiya_vase_uses_selected_secondary_snake_target():
     assert not any(e.name == "nadjiya_poison" for e in vase_target.effects.values())
 
 
-def test_chester_joker_flat_attack_bonus_applies_to_chester(monkeypatch):
-    from game.new_fighters import execute_defense
+def test_chester_joker_can_apply_damage_bonus_to_selected_ally(monkeypatch):
     battle, chester, ally, enemy = make_battle("Честер", 195)
     monkeypatch.setattr("game.new_fighters.random.randrange", lambda _: 1)
-    execute_defense(battle, chester.unit_id, None)
-    assert chester.effects["chester_flat_damage"].power == 20
-    assert "chester_flat_damage" not in ally.effects
-    assert battle.apply_attack_damage(chester.unit_id, enemy.unit_id, 10) == 30
+    result = execute_defense(battle, chester.unit_id, ally.unit_id)
+    assert ally.effects["chester_flat_damage"].power == 20
+    assert "chester_flat_damage" not in chester.effects
+    assert result.description == "Джокер: +20% к урону следующей атаки бойца Ally"
+    assert battle.apply_attack_damage(ally.unit_id, enemy.unit_id, 10) == 30
+
+
+def test_chester_joker_heals_selected_ally_and_reports_amount(monkeypatch):
+    battle, chester, ally, _ = make_battle("Честер", 195)
+    ally.current_health = 50
+    monkeypatch.setattr("game.new_fighters.random.randrange", lambda _: 0)
+    result = execute_defense(battle, chester.unit_id, ally.unit_id)
+    assert ally.current_health == 75
+    assert result.damage == -25
+    assert result.description == "Джокер: Ally восстановил 25 HP"
+
+
+def test_chester_joker_self_damage_is_reported(monkeypatch):
+    battle, chester, ally, _ = make_battle("Честер", 195)
+    monkeypatch.setattr("game.new_fighters.random.randrange", lambda _: 4)
+    result = execute_defense(battle, chester.unit_id, ally.unit_id)
+    assert chester.current_health == 170
+    assert ally.current_health == 100
+    assert result.description == "Джокер: Честер получил 25 урона"
 
 
 
