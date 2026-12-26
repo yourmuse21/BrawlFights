@@ -26,4 +26,7 @@ def format_effect_status(effect) -> str | None:
         detail = f"({power}/{maximum})"
     else:
         detail = details.get(name, "")
-    return f"{emoji(key, fallback)}{(' ' + detail) if detail else ''} · {_duration(effect)}"
+    status = f"{emoji(key, fallback)}{(' ' + detail) if detail else ''}"
+    if name == "freeze_points":
+        return status
+    return f"{status} · {_duration(effect)}"
