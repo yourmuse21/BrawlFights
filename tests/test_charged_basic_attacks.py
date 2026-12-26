@@ -32,9 +32,6 @@ class ChargedBasicAttackTests(unittest.TestCase):
         battle, actor, target, other, turns, executor = self.make_battle("Динамайк", 225, 31)
         self.start_charge(executor, turns, actor, target)
         advance_delayed_events(battle)
-        self.assertEqual(target.current_health, 500)
-        self.assertEqual(other.current_health, 500)
-        advance_delayed_events(battle)
         self.assertEqual(target.current_health, 452)
         self.assertEqual(other.current_health, 480)
         self.assertEqual(actor.super_charge, 9)
@@ -43,8 +40,6 @@ class ChargedBasicAttackTests(unittest.TestCase):
     def test_frank_charges_two_rounds_then_deals_65_and_can_stun(self, _random):
         battle, actor, target, other, turns, executor = self.make_battle("Фрэнк", 430, 30)
         self.start_charge(executor, turns, actor, target)
-        advance_delayed_events(battle)
-        self.assertEqual(target.current_health, 500)
         advance_delayed_events(battle)
         self.assertEqual(target.current_health, 435)
         self.assertIn("stun", target.effects)
@@ -56,8 +51,6 @@ class ChargedBasicAttackTests(unittest.TestCase):
         battle, actor, target, other, turns, executor = self.make_battle("Тик", 150, 19)
         self.start_charge(executor, turns, actor, target)
         advance_delayed_events(battle)
-        self.assertEqual(target.current_health, 500)
-        advance_delayed_events(battle)
         self.assertEqual(target.current_health, 443)
         self.assertEqual(other.current_health, 500)
         self.assertEqual(actor.super_charge, 9)
@@ -66,7 +59,6 @@ class ChargedBasicAttackTests(unittest.TestCase):
         battle, actor, target, other, turns, executor = self.make_battle("Тик", 150, 19)
         target.current_health = 30
         self.start_charge(executor, turns, actor, target)
-        advance_delayed_events(battle)
         advance_delayed_events(battle)
         self.assertFalse(target.is_alive)
         self.assertEqual(other.current_health, 500)
@@ -80,18 +72,14 @@ class ChargedBasicAttackTests(unittest.TestCase):
         self.assertNotEqual(result.kind, "charge")
         self.assertEqual(battle.delayed_events, [])
 
-    def test_charge_timer_pauses_for_a_stunned_turn(self):
+    def test_stun_does_not_delay_a_charge_that_has_reached_two_of_two(self):
         battle, actor, target, other, turns, executor = self.make_battle("Тик", 150, 19)
         self.start_charge(executor, turns, actor, target)
         event = battle.delayed_events[0]
-        event["pause_next_tick"] = True
-        advance_delayed_events(battle)
-        self.assertEqual(event["remaining_rounds"], 2)
-        self.assertEqual(target.current_health, 500)
-        advance_delayed_events(battle)
-        self.assertEqual(event["remaining_rounds"], 1)
+        event["pause_next_tick"] = True  # legacy flag must not add an extra round
         advance_delayed_events(battle)
         self.assertEqual(target.current_health, 443)
+        self.assertEqual(battle.delayed_events, [])
 
 
     def test_charging_fighter_automatically_spends_next_player_action(self):
@@ -148,7 +136,7 @@ class ChargedBasicAttackTests(unittest.TestCase):
         restored = manager.restore(70002, 3, snapshot)
         self.assertEqual(len(restored.battle.delayed_events), 1)
         self.assertEqual(restored.battle.delayed_events[0]["kind"], "tick_basic_charge")
-        self.assertEqual(restored.battle.delayed_events[0]["remaining_rounds"], 2)
+        self.assertEqual(restored.battle.delayed_events[0]["remaining_rounds"], 1)
 
 
 if __name__ == "__main__":
