@@ -30,6 +30,33 @@ class EquipmentEffectTests(unittest.TestCase):
         )
         self.assertEqual(battle.charge_super(attacker.unit_id), 12)
 
+    def test_white_cloud_reflection_includes_white_weapon_bonus(self):
+        battle = Battle()
+        attacker = BattleUnit(1, "Противник", "enemy", 1, 300, 10)
+        white = BattleUnit(
+            2, "Вайт", "player", 21, 170, 20, damage_bonus=7,
+        )
+        battle.add_unit(attacker)
+        battle.add_unit(white)
+
+        battle.apply_attack_damage(attacker.unit_id, white.unit_id, 10)
+
+        self.assertEqual(attacker.current_health, 300 - 35)
+
+    def test_other_reflection_effect_does_not_gain_weapon_bonus(self):
+        battle = Battle()
+        attacker = BattleUnit(1, "Противник", "enemy", 1, 300, 10)
+        defender = BattleUnit(2, "Тестовый боец", "player", 21, 170, 20, damage_bonus=7)
+        defender.effects["damage_reflect"] = __import__("game.battle", fromlist=["Effect"]).Effect(
+            "damage_reflect", 2, 28, defender.unit_id
+        )
+        battle.add_unit(attacker)
+        battle.add_unit(defender)
+
+        battle.apply_attack_damage(attacker.unit_id, defender.unit_id, 10)
+
+        self.assertEqual(attacker.current_health, 300 - 28)
+
     def test_lifesteal_restores_eight_percent_of_damage(self):
         battle, attacker, target = self.make_battle(
             attacker_effects=[{"id": "lifesteal"}]
