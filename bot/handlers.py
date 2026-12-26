@@ -1191,8 +1191,8 @@ async def _edit_message(message: Message, text: str, reply_markup=None):
                 r'<tg-emoji\b([^>]*)>(.*?)</tg-emoji>',
                 lambda match: (
                     volt_fallbacks.get(
-                        re.search(r'emoji-id="(\\d+)"', match.group(1)).group(1)
-                        if re.search(r'emoji-id="(\\d+)"', match.group(1))
+                        re.search(r'emoji-id="(\d+)"', match.group(1)).group(1)
+                        if re.search(r'emoji-id="(\d+)"', match.group(1))
                         else None
                     ) or match.group(0)
                 ),
