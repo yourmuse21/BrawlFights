@@ -1181,23 +1181,53 @@ async def _edit_message(message: Message, text: str, reply_markup=None):
         if "message is not modified" in error:
             return
         if "entity_text_invalid" in error and has_custom_emoji(text):
-            # Проверяем emoji Вольта по одному: если недоступен только портрет,
-            # значок уровня всё равно останется Premium Emoji (и наоборот).
+            # Сначала проверяем значок уровня, сохраняя портрет Вольта.
+            # Если ошибка вызвана портретом, пробуем исходный текст без него,
+            # но оставляем Premium Emoji уровня. Убираем оба только если
+            # Telegram отклоняет оба варианта.
             def replace_emoji_id(source: str, emoji_id: str | None, fallback: str) -> str:
                 if not emoji_id:
                     return source
-                pattern = rf'<tg-emoji\b(?=[^>]*emoji-id="{re.escape(emoji_id)}")[^>]*>(.*?)</tg-emoji>'
-                return re.sub(pattern, lambda match: match.group(1) if fallback is None else fallback, source, flags=re.DOTALL)
+                pattern = rf'<tg-emoji\\b(?=[^>]*emoji-id="{re.escape(emoji_id)}")[^>]*>(.*?)</tg-emoji>'
+                return re.sub(pattern, lambda match: fallback, source, flags=re.DOTALL)
 
-            fallback_text = replace_emoji_id(text, EMOJI_IDS.get("volt"), "⚡")
+            level_fallback = replace_emoji_id(
+                text, EMOJI_IDS.get("volt_level"), "✦"
+            )
             try:
                 await message.edit_text(
-                    fallback_text, reply_markup=reply_markup, parse_mode="HTML"
+                    level_fallback, reply_markup=reply_markup, parse_mode="HTML"
                 )
                 return
             except TelegramBadRequest as retry_exc:
                 if "entity_text_invalid" not in str(retry_exc).lower():
                     raise
+
+            portrait_fallback = replace_emoji_id(
+                text, EMOJI_IDS.get("volt"), "⚡"
+            )
+            try:
+                await message.edit_text(
+                    portrait_fallback, reply_markup=reply_markup, parse_mode="HTML"
+                )
+                return
+            except TelegramBadRequest as retry_exc:
+                if "entity_text_invalid" not in str(retry_exc).lower():
+                    raise
+
+            # Последний безопасный вариант — обычные символы вместо всех
+            # Premium Emoji, если Telegram отклоняет оба custom emoji.
+            fallback_text = re.sub(
+                r'<tg-emoji\\b[^>]*>(.*?)</tg-emoji>',
+                r'\\1',
+                text,
+                flags=re.DOTALL,
+            )
+            await message.edit_text(
+                fallback_text, reply_markup=reply_markup, parse_mode="HTML"
+            )
+            return
+        raise
                 fallback_text = replace_emoji_id(
                     fallback_text, EMOJI_IDS.get("volt_level"), "✦"
                 )
