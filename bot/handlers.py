@@ -12,7 +12,7 @@ from interface.keyboards import main_menu,tutorial_keyboard,campaign_keyboard,ta
 from game.session import sessions
 from game.battle_view import format_battle_board, format_unit_state
 from game.targeting import get_available_targets
-from interface.premium_emoji import emoji, fighter_emoji, has_custom_emoji, EMOJI_IDS, FIGHTER_EMOJI
+from interface.premium_emoji import emoji, fighter_emoji, has_custom_emoji, EMOJI_IDS, FIGHTER_EMOJI, SKIN_EMOJI
 from game.narrative import INTRO, get_level_start, get_level_after
 from game.tutorial import transition_tutorial_step
 
