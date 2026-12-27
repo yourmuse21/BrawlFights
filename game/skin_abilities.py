@@ -305,10 +305,10 @@ def execute_skin_attack(battle, actor, selected_target, secondary_target_id=None
             snake_damage = 22 + (boost.power if boost is not None else 0)
             hit(snake, snake_damage)
             battle.apply_stun(snake.unit_id, 1, source_id=actor.unit_id)
-            # Цена использования морозной змеи: Наджия пропускает следующий ход.
-            # Это собственное ограничение, поэтому иммунитет врага/союзника
-            # не должен отменять самооглушение Наджии.
-            actor.effects["stun"] = Effect("stun", 1, 0, actor.unit_id)
+            # Самооглушение видно сразу после атаки и сохраняется
+            # на протяжении следующего хода, который Наджия автоматически
+            # пропускает. Снять эффект можно только после этого пропуска.
+            actor.effects["stun"] = Effect("stun", 2, 0, actor.unit_id)
             actor.effects["nadjiya_self_stun"] = Effect(
                 "nadjiya_self_stun", 1, 0, actor.unit_id
             )
