@@ -247,25 +247,53 @@ class Battle:
         if target is None or not target.is_alive:
             return 0
 
-        # «Хладнокровие» подавляет весь урон, который защищённый боец
-        # пытается нанести в рамках своего действия, включая способности,
-        # обходящие apply_attack_damage и вызывающие apply_damage напрямую.
-        source_id = getattr(self, "_active_action_source_id", None)
-        source = self.get_unit(source_id) if source_id is not None else None
-        protection = source.effects.get("nadjiya_cold_blood") if source is not None else None
-        if (
-            protection is not None
-            and source.unit_id != target_id
-            and damage > 0
-        ):
-            nadjiya = self.get_unit(protection.source_id) if protection.source_id is not None else None
-            if nadjiya is not None and nadjiya.is_alive:
-                pending = nadjiya.effects.get("nadjiya_snake_damage_pending")
-                blocked = (pending.power if pending is not None else 0) + damage
-                nadjiya.effects["nadjiya_snake_damage_pending"] = Effect(
-                    "nadjiya_snake_damage_pending", 999, blocked, nadjiya.unit_id
-                )
-            return 0
+    def _block_nadjiya_outgoing_damage(
+        self, target_id: int, damage: int, fallback_source_id: int | None = None,
+    ) -> bool:
+        """Блокирует урон в рамках действия союзника под «Хладнокровием».
+
+        Сначала проверяется источник всего текущего действия, затем конкретный
+        атакующий (например, призванная сущность). Благодаря этому защита
+        работает и для прямого урона, и для многоударных/делегированных атак.
+        """
+        if damage <= 0:
+            return False
+
+        active_id = getattr(self, "_active_action_source_id", None)
+        candidates = []
+        if active_id is not None:
+            candidates.append(self.get_unit(active_id))
+        if fallback_source_id is not None and fallback_source_id != active_id:
+            candidates.append(self.get_unit(fallback_source_id))
+
+        source = next((
+            unit for unit in candidates
+            if unit is not None
+            and unit.is_alive
+            and unit.unit_id != target_id
+            and unit.effects.get("nadjiya_cold_blood") is not None
+        ), None)
+        if source is None:
+            return False
+
+        protection = source.effects["nadjiya_cold_blood"]
+        nadjiya = (
+            self.get_unit(protection.source_id)
+            if protection.source_id is not None else None
+        )
+        if nadjiya is not None and nadjiya.is_alive:
+            pending = nadjiya.effects.get("nadjiya_snake_damage_pending")
+            blocked = (pending.power if pending is not None else 0) + damage
+            nadjiya.effects["nadjiya_snake_damage_pending"] = Effect(
+                "nadjiya_snake_damage_pending", 999, blocked, nadjiya.unit_id
+            )
+        return True
+
+    def apply_damage(
+        self,
+        target_id: int,
+        damage: int,
+    ) -> int:
 
         actual_damage = damage
 
@@ -401,18 +429,12 @@ class Battle:
         if any(e.get("id") == "dodge" and random.random() < 0.05 for e in target.gear_effects):
             return 0
 
-        # Для обычных атак блокируем урон до реакций цели. Это также
-        # предотвращает ложные контратаки от попадания, которое не прошло.
-        cold_blood = attacker.effects.get("nadjiya_cold_blood")
-        if cold_blood is not None and damage > 0:
-            protector = self.get_unit(cold_blood.source_id) if cold_blood.source_id is not None else None
-            if protector is not None and protector.is_alive:
-                stored = protector.effects.get("nadjiya_snake_damage_pending")
-                blocked_total = (stored.power if stored is not None else 0) + damage
-                protector.effects["nadjiya_snake_damage_pending"] = Effect(
-                    "nadjiya_snake_damage_pending", 999, blocked_total, protector.unit_id
-                )
-            damage = 0
+        # Блокируем до реакций цели: защищённое действие не должно
+        # вызывать контратаки, отражение или другие эффекты попадания.
+        if self._block_nadjiya_outgoing_damage(
+            target.unit_id, damage, fallback_source_id=attacker_id,
+        ):
+            return 0
 
         self.last_attacker_id = attacker_id
         if attacker.side == "enemy" and target.side == "player":
