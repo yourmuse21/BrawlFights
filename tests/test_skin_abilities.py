@@ -215,10 +215,14 @@ class SkinDefenseTests(unittest.TestCase):
         self.battle.tick_round_effects("player")
         self.assertEqual(self.actor.effects["nadjiya_snake_damage_boost"].power, 15)
 
-        from game.skin_abilities import execute_skin_attack
-        vase_result = execute_skin_attack(
-            self.battle, self.actor, self.enemy, second_enemy.unit_id
-        )
+        # Начинается следующий ход игрока: теперь проверяем полный путь
+        # через ActionExecutor и активный скин, а не только внутреннюю функцию.
+        self.executor.turn_manager.current_side = "player"
+        self.executor.turn_manager.acted_unit_ids.clear()
+        vase_result = self.executor.execute(ActionCommand(
+            self.actor.unit_id, "attack", self.enemy.unit_id,
+            secondary_target_id=second_enemy.unit_id,
+        ))
         self.assertEqual(vase_result.damage, 10)
         self.assertEqual(self.enemy.current_health, before - 10)
         snake_poison = next(
