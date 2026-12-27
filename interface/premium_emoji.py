@@ -89,6 +89,9 @@ EMOJI_IDS = {
     "lou_bandit": "5298947134442219632",
     "nadjiya_cold_blooded": "5296569195734024571",
     "lou_cactus": "5240320165131855523",
+    "shelly_star": "5289676434648880161",
+    "el_primo_rudo": "5341733877817845074",
+    "poco_starr": "5312246758372310545",
 }
 
 FIGHTER_EMOJI = {
@@ -124,6 +127,10 @@ SKIN_EMOJI = {
     "Пляжный Байрон": "byron_beach",
     "Бандит Лу": "lou_bandit",
     "Хладнокровная Наджия": "nadjiya_cold_blooded",
+    "Звёздная Шелли": "shelly_star",
+    "Звездная Шелли": "shelly_star",
+    "Эль Рудо Примо": "el_primo_rudo",
+    "Поко Старр": "poco_starr",
 }
 
 def emoji(name: str, fallback: str = "⭐") -> str:
