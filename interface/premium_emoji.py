@@ -96,6 +96,7 @@ FIGHTER_EMOJI = {
     "Мортис": "mortis", "Ева": "eve", "Фрэнк": "frank",
     "Динамайк": "dynamike", "Тик": "tick", "Эль Примо": "el_primo",
     "Робот-боксёр": "robot_boxer", "Робот-боксёр 2": "robot_boxer2",
+    "Робот в мусорке": "robot_boxer",
     "Робот-стрелок": "robot_shooter", "Робот-стрелок 2": "robot_shooter2",
     "Робот-собачка": "robot_dog", "Робот-босс": "robot_boss",
     "Кайдзю": "kaiju", "Робот-пирог": "robot_pie",
