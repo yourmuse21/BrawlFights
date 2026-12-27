@@ -393,6 +393,20 @@ class Battle:
         if any(e.get("id") == "critical_hit" and random.random() < 0.10 for e in attacker.gear_effects):
             damage = damage * 130 // 100
 
+        # «Хладнокровие» Наджии ослабляет именно исходящий урон
+        # выбранного союзника на 100%, а половину рассчитанного урона
+        # переводит в бонус к следующей атаке самой Наджии.
+        cold_blood = attacker.effects.get("nadjiya_cold_blood")
+        if cold_blood is not None and damage > 0:
+            protector = self.get_unit(cold_blood.source_id) if cold_blood.source_id is not None else None
+            if protector is not None and protector.is_alive:
+                stored = protector.effects.get("nadjiya_next_damage")
+                bonus = (stored.power if stored is not None else 0) + damage // 2
+                protector.effects["nadjiya_next_damage"] = Effect(
+                    "nadjiya_next_damage", 999, bonus, protector.unit_id
+                )
+            damage = 0
+
         # Вероятностное уклонение от защитных способностей и экипировки.
         dodge = target.effects.get("dodge_chance")
         if check_dodge and dodge is not None and random.random() < dodge.power / 100:
