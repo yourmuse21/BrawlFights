@@ -238,9 +238,11 @@ class SkinDefenseTests(unittest.TestCase):
             30,
         )
 
-        # Наджия уже действовала в текущей фазе, поэтому бонус ждёт
-        # следующего хода игрока.
-        self.battle.tick_round_effects("player")
+        # Бонус не должен исчезать на границе раунда, даже если
+        # союзник успел сходить раньше Наджии или между действиями прошёл
+        # дополнительный раунд.
+        for _ in range(3):
+            self.battle.tick_round_effects("player")
         self.assertEqual(self.actor.effects["nadjiya_snake_damage_boost"].power, 15)
         self.executor.turn_manager.current_side = "player"
         self.executor.turn_manager.acted_unit_ids.clear()
@@ -262,6 +264,34 @@ class SkinDefenseTests(unittest.TestCase):
         # Бонус не переносится на ещё одну змею/атаку.
         self.battle.tick_round_effects("player")
         self.assertNotIn("nadjiya_snake_damage_boost", self.actor.effects)
+
+    def test_cold_blood_blocks_every_hit_of_one_multihit_action(self):
+        self.actor.fighter_name = "Наджия"
+        self.actor.skin_name = "Хладнокровная Наджия"
+        self.apply("Наджия", "Хладнокровная Наджия")
+
+        def triple_hit(battle, unit_id, target_id):
+            total = 0
+            for _ in range(3):
+                total += battle.apply_attack_damage(unit_id, target_id, 30)
+            return self.executor._result(
+                unit_id=unit_id, kind="ability", target_id=target_id,
+                damage=total,
+            )
+
+        self.executor.register_ability("test_triple_hit", triple_hit)
+        before = self.enemy.current_health
+        result = self.executor.execute(ActionCommand(
+            self.ally.unit_id, "ability", target_id=self.enemy.unit_id,
+            ability_id="test_triple_hit",
+        ))
+
+        self.assertEqual(result.damage, 0)
+        self.assertEqual(self.enemy.current_health, before)
+        self.assertNotIn("nadjiya_cold_blood", self.ally.effects)
+        self.assertEqual(
+            self.actor.effects["nadjiya_snake_damage_boost"].power, 45
+        )
 
     def test_cold_blood_blocks_direct_apply_damage_from_protected_ally(self):
         from game.battle import Effect
