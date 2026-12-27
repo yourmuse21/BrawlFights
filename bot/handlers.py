@@ -281,7 +281,7 @@ async def sandbox_unit_menu(c: CallbackQuery):
     ])
     markup = InlineKeyboardMarkup(inline_keyboard=menu_rows)
     await c.answer()
-    await _edit_message(c.message, f"{side_label}: <b>{escape(unit.fighter_name)}</b>\n❤️ {unit.current_health}/{unit.max_health}\n⚔️ Атака: {unit.attack}\nКлетка: {unit.position}", reply_markup=markup)
+    await _edit_message(c.message, f"{side_label}: <b>{escape(unit.fighter_name)}</b>\n🎨 Скин: {escape(unit.skin_name if unit.skin_name != 'default' else 'Стандартный образ')}\n❤️ {unit.current_health}/{unit.max_health}\n⚔️ Атака: {unit.attack}\nКлетка: {unit.position}", reply_markup=markup)
 
 
 @router.callback_query(F.data.startswith("sandbox:skinmenu:"))
