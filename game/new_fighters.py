@@ -311,7 +311,7 @@ def tick_new_effects(b,unit):
     for key in list(unit.effects):
         e=unit.effects.get(key)
         if e is None:continue
-        if e.name in {"byron_poison","nadjiya_poison","chester_poison","snake_poison"}:
+        if e.name in {"byron_poison","beach_byron_poison","nadjiya_poison","chester_poison","snake_poison"}:
             dmg=e.power*80//100 if unit.fighter_name=="Наджия" else e.power
             total+=b.apply_damage(unit.unit_id,dmg)
         elif e.name in {"vince_heal","white_regen"}:b.heal(unit.unit_id,e.power)
