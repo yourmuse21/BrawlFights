@@ -55,7 +55,7 @@ def has_skin_attack(skin_name: str) -> bool:
     return skin_name in SKIN_NAMES.values() or skin_name in WINTER_SKINS or skin_name == "Вампир Эль Примо"
 
 
-def execute_skin_attack(battle, actor, selected_target):
+def execute_skin_attack(battle, actor, selected_target, secondary_target_id=None):
     """Выполняет A активного скина. None означает обычную базовую атаку."""
     skin = actor.skin_name
 
@@ -269,34 +269,11 @@ def execute_skin_attack(battle, actor, selected_target):
         })
 
     elif skin == "Хладнокровная Наджия":
-        from game.targeting import get_row
-        # Сохраняем точку попадания вазы для неизменённой суперспособности Наджии.
-        actor.effects["nadjiya_vase_position"] = Effect("nadjiya_vase_position", 999, selected_target.position, actor.unit_id)
-        direction = -1 if actor.side == "player" else 1
-        col = get_column(selected_target.position)
-        row = get_row(selected_target.position)
-        line = []
-        current_row = row
-        while 0 <= current_row < 5:
-            unit = battle.get_unit_at(current_row * 5 + col + 1)
-            if unit is not None and unit.side != actor.side and unit.is_alive:
-                line.append(unit)
-            current_row += direction
-        positive = {
-            "percent_shield", "flat_shield", "icy_shield", "damage_boost",
-            "next_attack_damage_boost", "damage_intercept", "damage_vampirism",
-            "damage_reflect", "negative_immunity", "dodge_chance", "white_clouds",
-            "chester_flat_damage", "sky_next_damage", "white_regen",
-        }
-        for target in line:
-            hit(target, 8)
-            for key in list(target.effects):
-                if key in positive or target.effects[key].name in positive:
-                    target.effects.pop(key, None)
-        if selected_target.is_alive:
-            hit(selected_target, 22)
-            battle.apply_stun(selected_target.unit_id, 1, source_id=actor.unit_id)
-        battle.apply_stun(actor.unit_id, 1, source_id=actor.unit_id)
+        # Скин не заменяет базовую механику Наджии: ваза наносит обычный
+        # урон по линии, сохраняет точку попадания и поддерживает выбранную
+        # вторичную цель. Следующий супер выпускает змей возле вазы.
+        from game.new_fighters import execute_attack
+        return execute_attack(battle, actor, selected_target, secondary_target_id)
 
     return _result(
         actor,
@@ -393,7 +370,16 @@ def execute_skin_defense(battle, unit_id, target_id):
         return ActionResult(unit_id=unit_id, kind="defensive", target_id=target.unit_id, affected_target_ids=(target.unit_id,), description=f"Лассо: {target.fighter_name} притянут к Лу и может действовать ещё раз", extra_action=True)
 
     if skin == "Хладнокровная Наджия":
-        target.effects["nadjiya_cold_blood"] = Effect("nadjiya_cold_blood", 1, 0, actor.unit_id, True)
-        return ActionResult(unit_id=unit_id, kind="defensive", target_id=target.unit_id, affected_target_ids=(target.unit_id,), description=f"Хладнокровие: {target.fighter_name} защищён от урона на следующий ход")
+        # Эффект пропускает ближайшее завершение раунда, чтобы союзник
+        # сохранил его на своей следующей фазе и полностью лишился урона
+        # своей атаки. Половина рассчитанного урона перейдёт Наджии.
+        target.effects["nadjiya_cold_blood"] = Effect(
+            "nadjiya_cold_blood", 1, 100, actor.unit_id, True, True
+        )
+        return ActionResult(
+            unit_id=unit_id, kind="defensive", target_id=target.unit_id,
+            affected_target_ids=(target.unit_id,),
+            description=f"Хладнокровие: урон атаки {target.fighter_name} снижен на 100% на следующий ход; Наджия получит половину этого урона",
+        )
 
     return None
