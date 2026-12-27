@@ -1036,6 +1036,7 @@ class BattleSessions:
                 t.advance_if_phase_complete()
                 if t.current_side == "enemy":
                     self._run_enemy_phase(s)
+                    return
 
             # Если все живые бойцы игрока в этот раунд заняты зарядкой,
             # очередь сразу переходит к следующей фазе врагов. Выполняем её,
