@@ -22,18 +22,26 @@ SKIN_NAMES = {
     "Шелли_звёздная": "Звёздная Шелли",
     "Эль Примо_рудо": "Эль Рудо Примо",
     "Поко_старр": "Поко Старр",
+    "Фрэнк_праздничный": "Праздничный Фрэнк",
+    "Динамайк_санта": "Сантамайк",
+    "Тик_снеговик": "Снеговик Тик",
+    "Байрон_пляжный": "Пляжный Байрон",
+    "Лу_бандит": "Бандит Лу",
+    "Наджия_хладнокровная": "Хладнокровная Наджия",
 }
 
 
-def _result(actor, target_ids, total_damage):
+def _result(actor, target_ids, total_damage, kind="attack", extra_action=False, description=None):
     ids = tuple(dict.fromkeys(int(x) for x in target_ids))
 
     return ActionResult(
         unit_id=actor.unit_id,
-        kind="attack",
+        kind=kind,
         target_id=ids[0] if ids else None,
         damage=total_damage,
         affected_target_ids=ids,
+        extra_action=extra_action,
+        description=description,
     )
 
 
@@ -41,7 +49,8 @@ def execute_skin_attack(battle, actor, selected_target):
     """Выполняет A активного скина. None означает обычную базовую атаку."""
     skin = actor.skin_name
 
-    if skin not in SKIN_NAMES.values() and skin != "Вампир Эль Примо":
+    winter_skins = {"Праздничный Фрэнк", "Сантамайк", "Снеговик Тик", "Пляжный Байрон", "Бандит Лу", "Хладнокровная Наджия"}
+    if skin not in SKIN_NAMES.values() and skin not in winter_skins and skin != "Вампир Эль Примо":
         return None
 
     if selected_target is None or not selected_target.is_alive:
@@ -197,8 +206,168 @@ def execute_skin_attack(battle, actor, selected_target):
             weakest = min(allies, key=lambda unit: (unit.current_health, unit.position))
             battle.heal(weakest.unit_id, 8 * len(line_targets))
 
+
+    elif skin == "Праздничный Фрэнк":
+        if any(e.get("source_id") == actor.unit_id and e.get("kind") == "frank_holiday_basic_charge" for e in battle.delayed_events):
+            raise ValueError("Ёлкопад уже заряжается.")
+        battle.delayed_events.append({
+            "kind": "frank_holiday_basic_charge", "source_id": actor.unit_id,
+            "target_id": selected_target.unit_id, "side": actor.side,
+            "remaining_rounds": 1, "total_rounds": 2,
+        })
+        return _result(actor, [selected_target.unit_id], 0, kind="charge")
+
+    elif skin == "Сантамайк":
+        for target in list(enemies):
+            dealt = hit(target, 11)
+            if target.is_alive:
+                battle._apply_effect(target.unit_id, Effect("weakness", 1, 25, actor.unit_id, True))
+        return _result(actor, affected, total)
+
+    elif skin == "Снеговик Тик":
+        if any(e.get("source_id") == actor.unit_id and e.get("kind") == "snowman_tick_basic_charge" for e in battle.delayed_events):
+            raise ValueError("Снежкопад уже заряжается.")
+        battle.delayed_events.append({
+            "kind": "snowman_tick_basic_charge", "source_id": actor.unit_id,
+            "target_id": selected_target.unit_id, "side": actor.side,
+            "remaining_rounds": 1, "total_rounds": 2,
+        })
+        return _result(actor, [selected_target.unit_id], 0, kind="charge")
+
+    elif skin == "Пляжный Байрон":
+        positive = {
+            "percent_shield", "flat_shield", "icy_shield", "damage_boost",
+            "next_attack_damage_boost", "damage_intercept", "damage_vampirism",
+            "damage_reflect", "negative_immunity", "dodge_chance", "white_clouds",
+            "chester_flat_damage", "sky_next_damage", "white_regen",
+        }
+        for key in list(selected_target.effects):
+            if key in positive or selected_target.effects[key].name in positive:
+                selected_target.effects.pop(key, None)
+        selected_target.effects["beach_byron_poison"] = Effect(
+            "beach_byron_poison", 3, 6, actor.unit_id, False
+        )
+        affected.append(selected_target.unit_id)
+
+    elif skin == "Бандит Лу":
+        for _ in range(3):
+            if not selected_target.is_alive:
+                break
+            hit(selected_target, 7)
+        battle.delayed_events.append({
+            "kind": "lou_cactus", "source_id": actor.unit_id,
+            "target_id": selected_target.unit_id, "side": actor.side,
+            "remaining_rounds": 3, "total_rounds": 3,
+        })
+
+    elif skin == "Хладнокровная Наджия":
+        from game.targeting import get_row
+        direction = -1 if actor.side == "player" else 1
+        col = get_column(selected_target.position)
+        row = get_row(selected_target.position)
+        line = []
+        current_row = row
+        while 0 <= current_row < 5:
+            unit = battle.get_unit_at(current_row * 5 + col + 1)
+            if unit is not None and unit.side != actor.side and unit.is_alive:
+                line.append(unit)
+            current_row += direction
+        positive = {
+            "percent_shield", "flat_shield", "icy_shield", "damage_boost",
+            "next_attack_damage_boost", "damage_intercept", "damage_vampirism",
+            "damage_reflect", "negative_immunity", "dodge_chance", "white_clouds",
+            "chester_flat_damage", "sky_next_damage", "white_regen",
+        }
+        for target in line:
+            hit(target, 8)
+            for key in list(target.effects):
+                if key in positive or target.effects[key].name in positive:
+                    target.effects.pop(key, None)
+        if selected_target.is_alive:
+            hit(selected_target, 22)
+            battle.apply_stun(selected_target.unit_id, 1, source_id=actor.unit_id)
+        battle.apply_stun(actor.unit_id, 1, source_id=actor.unit_id)
+
     return _result(
         actor,
         affected or [selected_target.unit_id],
         total,
     )
+
+
+def execute_skin_defense(battle, unit_id, target_id):
+    """Защитные способности шести зимних скинов; None — обычная Z."""
+    actor = battle.get_unit(unit_id)
+    if actor is None or not actor.is_alive:
+        raise ValueError("Боец не найден.")
+    skin = actor.skin_name
+    known = {"Праздничный Фрэнк", "Сантамайк", "Снеговик Тик", "Пляжный Байрон", "Бандит Лу", "Хладнокровная Наджия"}
+    if skin not in known:
+        return None
+    target = battle.get_unit(target_id) if target_id is not None else None
+    if target is None or not target.is_alive or target.side != actor.side:
+        raise ValueError("Выбери живого союзника.")
+
+    if skin == "Праздничный Фрэнк":
+        shield = target.effects.get("frank_holiday_shield")
+        boost = target.effects.get("frank_holiday_boost")
+        shield_power = min(50, (shield.power if shield else 0) + 10)
+        boost_power = min(60, (boost.power if boost else 0) + 12)
+        target.effects["frank_holiday_shield"] = Effect("percent_shield", 2, shield_power, actor.unit_id, True)
+        target.effects["frank_holiday_boost"] = Effect("damage_boost", 2, boost_power, actor.unit_id, True)
+        return ActionResult(unit_id=unit_id, kind="defensive", target_id=target.unit_id, affected_target_ids=(target.unit_id,), description=f"Гирлянда: щит −{shield_power}% и +{boost_power}% к урону для {target.fighter_name}")
+
+    if skin == "Сантамайк":
+        if random.random() < 0.5:
+            healed = battle.heal(target.unit_id, target.max_health * 15 // 100)
+            battle._apply_effect(target.unit_id, Effect("flat_shield", 99, 15, actor.unit_id, True, max_power=15))
+            return ActionResult(unit_id=unit_id, kind="defensive", target_id=target.unit_id, damage=-healed, affected_target_ids=(target.unit_id,), description=f"Подарок по списку: {target.fighter_name} получил подарок (+{healed} HP и щит 15 HP)")
+        target.effects["damage_boost"] = Effect("damage_boost", 1, 20, actor.unit_id, True)
+        target.effects["damage_taken_up"] = Effect("damage_taken_up", 1, 20, actor.unit_id, True)
+        return ActionResult(unit_id=unit_id, kind="defensive", target_id=target.unit_id, affected_target_ids=(target.unit_id,), description=f"Подарок по списку: {target.fighter_name} получил уголь (+20% урона и +20% входящего урона)")
+
+    if skin == "Снеговик Тик":
+        freeze = target.effects.pop("freeze_points", None)
+        legacy = target.effects.pop("lou_freeze_points", None)
+        points = (freeze.power if freeze else 0) + (legacy.power if legacy else 0)
+        healed = battle.heal(target.unit_id, 14 + 7 * points)
+        return ActionResult(unit_id=unit_id, kind="defensive", target_id=target.unit_id, damage=-healed, affected_target_ids=(target.unit_id,), description=f"Снег на твоем лице: {target.fighter_name} восстановил {healed} HP; снято очков заморозки: {points}")
+
+    if skin == "Пляжный Байрон":
+        negative = {
+            "poison", "byron_poison", "beach_byron_poison", "nadjiya_poison",
+            "chester_poison", "snake_poison", "stun", "burn", "slow",
+            "weakness", "silence", "blind", "freeze", "bleed",
+            "damage_taken_up", "freeze_points", "lou_freeze_points",
+        }
+        removed = 0
+        for key in list(target.effects):
+            if key in negative or target.effects[key].name in negative:
+                target.effects.pop(key, None)
+                removed += 1
+        amount = target.max_health * 12 // 100 * removed
+        healed = battle.heal(target.unit_id, amount)
+        return ActionResult(unit_id=unit_id, kind="defensive", target_id=target.unit_id, damage=-healed, affected_target_ids=(target.unit_id,), description=f"Лимонад: снято эффектов {removed}, восстановлено {healed} HP")
+
+    if skin == "Бандит Лу":
+        if target.unit_id == actor.unit_id:
+            raise ValueError("Лассо можно применить только к другому союзнику.")
+        candidates = [
+            pos for pos in range(1, 26)
+            if battle.get_unit_at(pos) in (None, target)
+        ]
+        if not candidates:
+            raise ValueError("Нет свободной клетки рядом с Лу.")
+        destination = min(candidates, key=lambda pos: (
+            abs((pos - 1) // 5 - (actor.position - 1) // 5)
+            + abs((pos - 1) % 5 - (actor.position - 1) % 5), pos
+        ))
+        if not battle.move_unit(target.unit_id, destination):
+            raise ValueError("Не удалось притянуть союзника.")
+        return ActionResult(unit_id=unit_id, kind="defensive", target_id=target.unit_id, affected_target_ids=(target.unit_id,), description=f"Лассо: {target.fighter_name} притянут к Лу и может действовать ещё раз", extra_action=True)
+
+    if skin == "Хладнокровная Наджия":
+        target.effects["nadjiya_cold_blood"] = Effect("nadjiya_cold_blood", 1, 0, actor.unit_id, True)
+        return ActionResult(unit_id=unit_id, kind="defensive", target_id=target.unit_id, affected_target_ids=(target.unit_id,), description=f"Хладнокровие: {target.fighter_name} защищён от урона на следующий ход")
+
+    return None
