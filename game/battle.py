@@ -343,11 +343,6 @@ class Battle:
         import random
         damage = base_damage * 110 // 100 if attacker.rage_active else base_damage
         damage += attacker.damage_bonus
-        # Бонус от «Хладнокровия» расходуется на первую следующую атаку Наджии.
-        if attacker.fighter_name == "Наджия":
-            stored_cold_blood = attacker.effects.pop("nadjiya_next_damage", None)
-            if stored_cold_blood is not None:
-                damage += stored_cold_blood.power
         flat_boost = attacker.effects.get("chester_flat_damage")
         if flat_boost is not None: damage += flat_boost.power
         mark = target.effects.get("vince_mark")
@@ -379,26 +374,26 @@ class Battle:
         if any(e.get("id") == "critical_hit" and random.random() < 0.10 for e in attacker.gear_effects):
             damage = damage * 130 // 100
 
-        # «Хладнокровие» Наджии ослабляет именно исходящий урон
-        # выбранного союзника на 100%, а половину рассчитанного урона
-        # переводит в бонус к следующей атаке самой Наджии.
-        cold_blood = attacker.effects.get("nadjiya_cold_blood")
-        if cold_blood is not None and damage > 0:
-            protector = self.get_unit(cold_blood.source_id) if cold_blood.source_id is not None else None
-            if protector is not None and protector.is_alive:
-                stored = protector.effects.get("nadjiya_next_damage")
-                bonus = (stored.power if stored is not None else 0) + damage // 2
-                protector.effects["nadjiya_next_damage"] = Effect(
-                    "nadjiya_next_damage", 999, bonus, protector.unit_id
-                )
-            damage = 0
-
         # Вероятностное уклонение от защитных способностей и экипировки.
         dodge = target.effects.get("dodge_chance")
         if check_dodge and dodge is not None and random.random() < dodge.power / 100:
             return 0
         if any(e.get("id") == "dodge" and random.random() < 0.05 for e in target.gear_effects):
             return 0
+
+        # «Хладнокровие» блокирует исходящий урон выбранного союзника.
+        # Половина рассчитанного урона копится отдельно и станет бонусом
+        # только к яду следующей змеи Наджии, не затрагивая вазу.
+        cold_blood = attacker.effects.get("nadjiya_cold_blood")
+        if cold_blood is not None and damage > 0:
+            protector = self.get_unit(cold_blood.source_id) if cold_blood.source_id is not None else None
+            if protector is not None and protector.is_alive:
+                stored = protector.effects.get("nadjiya_snake_damage_pending")
+                bonus = (stored.power if stored is not None else 0) + damage // 2
+                protector.effects["nadjiya_snake_damage_pending"] = Effect(
+                    "nadjiya_snake_damage_pending", 999, bonus, protector.unit_id
+                )
+            damage = 0
 
         self.last_attacker_id = attacker_id
         if attacker.side == "enemy" and target.side == "player":
