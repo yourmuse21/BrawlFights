@@ -316,7 +316,7 @@ def tick_new_effects(b,unit):
             total+=b.apply_damage(unit.unit_id,dmg)
         elif e.name in {"vince_heal","white_regen"}:b.heal(unit.unit_id,e.power)
         if not unit.is_alive:return total
-        if e.name in {"byron_poison","nadjiya_poison","chester_poison","snake_poison","vince_heal","white_regen"}:
+        if e.name in {"byron_poison","beach_byron_poison","nadjiya_poison","chester_poison","snake_poison","vince_heal","white_regen"}:
             e.duration-=1
             if e.duration<=0:unit.effects.pop(key,None)
     # Единая шкала заморозки для Лу, Айси, Скай и любых будущих источников.
