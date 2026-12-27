@@ -306,7 +306,9 @@ def execute_skin_attack(battle, actor, selected_target, secondary_target_id=None
             hit(snake, snake_damage)
             battle.apply_stun(snake.unit_id, 1, source_id=actor.unit_id)
             # Цена использования морозной змеи: Наджия пропускает следующий ход.
-            battle.apply_stun(actor.unit_id, 1, source_id=actor.unit_id)
+            # Это собственное ограничение, поэтому иммунитет врага/союзника
+            # не должен отменять самооглушение Наджии.
+            actor.effects["stun"] = Effect("stun", 1, 0, actor.unit_id)
 
     return _result(
         actor,
