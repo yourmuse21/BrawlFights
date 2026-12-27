@@ -4,7 +4,7 @@ import random
 from typing import Callable, Literal
 
 from game.ai import AIAction
-from game.battle import Battle
+from game.battle import Battle, Effect
 from game.targeting import (
     AttackType,
     get_available_targets,
@@ -146,6 +146,7 @@ class ActionExecutor:
             for event in self.battle.delayed_events:
                 if event.get("source_id") == unit.unit_id and event.get("kind", "").endswith("_basic_charge"):
                     event["pause_next_tick"] = True
+            self._finish_nadjiya_cold_blood_turn(unit)
             self.battle.tick_effects(unit.unit_id)
             return self._result(
                 unit_id=unit.unit_id,
@@ -182,6 +183,10 @@ class ActionExecutor:
         else:
             raise ValueError(f"Неизвестное действие: {action.kind}")
 
+        # Защита Наджии расходуется после одного полного действия союзника,
+        # чтобы все попадания многоударной атаки были заблокированы вместе.
+        self._finish_nadjiya_cold_blood_turn(unit)
+
         # Сначала засчитываем действие, пока боец ещё жив. Затем тикают
         # периодические эффекты: яд может победить бойца в конце его хода,
         # но это не должно отменять уже совершённое действие или ломать фазу.
@@ -197,6 +202,27 @@ class ActionExecutor:
         result.winner = self.battle.winner
 
         return result
+
+    def _finish_nadjiya_cold_blood_turn(self, unit) -> None:
+        """Завершает единственный ход союзника под защитой Наджии."""
+        protection = unit.effects.pop("nadjiya_cold_blood", None)
+        if protection is None or protection.source_id is None:
+            return
+        nadjiya = self.battle.get_unit(protection.source_id)
+        if nadjiya is None or not nadjiya.is_alive:
+            return
+        pending = nadjiya.effects.pop("nadjiya_snake_damage_pending", None)
+        if pending is None or pending.power <= 0:
+            return
+
+        # Если Наджия уже действовала в текущей фазе, бонус ждёт следующую.
+        # Иначе он доступен ей позже в этой же фазе. В обоих случаях эффект
+        # исчезает сразу после одного следующего хода игрока.
+        duration = 2 if self.turn_manager.has_unit_acted(nadjiya.unit_id) else 1
+        nadjiya.effects["nadjiya_snake_damage_boost"] = Effect(
+            "nadjiya_snake_damage_boost", duration, pending.power,
+            nadjiya.unit_id, True,
+        )
 
     def _execute_attack(
         self,
