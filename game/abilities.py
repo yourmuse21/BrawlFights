@@ -234,7 +234,7 @@ def advance_delayed_events(battle, basic_only=False, side=None):
     resolved = []
 
     for event in battle.delayed_events:
-        is_basic = event.get("kind", "").endswith("_basic_charge")
+        is_basic = event.get("kind", "").endswith("_basic_charge") or event.get("kind") in {"frank_holiday_basic_charge", "snowman_tick_basic_charge"}
 
         if side is not None and event.get("side", "player") != side:
             remaining.append(event)
@@ -263,6 +263,7 @@ def advance_delayed_events(battle, basic_only=False, side=None):
                 "kaiju_jump_charge",
                 "kaiju_bite_charge",
                 "robot_shooter2_charge", "lou_ice_block_charge",
+                "frank_holiday_basic_charge", "snowman_tick_basic_charge",
             }
         ) and (source is None or not source.is_alive):
             continue
@@ -270,6 +271,60 @@ def advance_delayed_events(battle, basic_only=False, side=None):
         affected = []
         total = 0
         target = battle.get_unit(event.get("target_id"))
+
+        if kind == "frank_holiday_basic_charge":
+            if target is not None and target.is_alive and target.side == enemy_side:
+                dealt = battle.apply_attack_damage(source.unit_id, target.unit_id, 60)
+                total += dealt
+                if dealt > 0:
+                    affected.append(target.unit_id)
+                allies = battle.get_alive_units(event_side)
+                if dealt > 0 and allies:
+                    ally = random.choice(allies)
+                    healed = battle.heal(ally.unit_id, dealt // 2)
+                    resolved.append({
+                        "unit_id": source.unit_id, "kind": "attack",
+                        "target_id": target.unit_id, "damage": total,
+                        "affected_target_ids": affected,
+                        "description": f"Ёлкопад: {target.fighter_name} получил {dealt} урона; {ally.fighter_name} восстановил {healed} HP",
+                    })
+
+        elif kind == "snowman_tick_basic_charge":
+            enemies = list(battle.get_alive_units(enemy_side))
+            for _ in range(3):
+                if not enemies:
+                    break
+                snow_target = random.choice(enemies)
+                dealt = battle.apply_attack_damage(source.unit_id, snow_target.unit_id, 8)
+                total += dealt
+                if dealt > 0 and snow_target.unit_id not in affected:
+                    affected.append(snow_target.unit_id)
+                if snow_target.is_alive and random.random() < 0.5:
+                    from game.new_fighters import _freeze
+                    _freeze(battle, source, snow_target, 1)
+            resolved.append({
+                "unit_id": source.unit_id, "kind": "attack",
+                "target_id": event.get("target_id"), "damage": total,
+                "affected_target_ids": affected,
+                "description": f"Снежкопад: выпущено снежков — {len(affected) if affected else 0}",
+            })
+
+        elif kind == "lou_cactus":
+            for enemy in list(battle.get_alive_units(enemy_side)):
+                dealt = (
+                    battle.apply_attack_damage(source.unit_id, enemy.unit_id, 4)
+                    if source is not None and source.is_alive
+                    else battle.apply_damage(enemy.unit_id, 4)
+                )
+                total += dealt
+                if dealt > 0:
+                    affected.append(enemy.unit_id)
+            resolved.append({
+                "unit_id": event["source_id"], "kind": "attack",
+                "target_id": event.get("target_id"), "damage": total,
+                "affected_target_ids": affected,
+                "description": f"Кактус взорвался: всем врагам нанесено до 4 урона",
+            })
 
         if kind == "lou_ice_block_charge":
             ally = battle.get_unit(event.get("target_id"))
@@ -414,7 +469,7 @@ def advance_delayed_events(battle, basic_only=False, side=None):
                     affected.append(target.unit_id)
                     battle.heal(source.unit_id, dealt * 15 // 100)
 
-        if kind.endswith("_basic_charge"):
+        if is_basic:
             if total > 0 and source and source.is_alive:
                 battle.charge_super(source.unit_id)
             resolved.append({
@@ -423,6 +478,7 @@ def advance_delayed_events(battle, basic_only=False, side=None):
                 "target_id": event.get("target_id"),
                 "damage": total,
                 "affected_target_ids": affected,
+                "charge_name": {"frank_holiday_basic_charge": "Ёлкопад", "snowman_tick_basic_charge": "Снежкопад"}.get(kind, "атаки"),
             })
 
         elif kind in {
