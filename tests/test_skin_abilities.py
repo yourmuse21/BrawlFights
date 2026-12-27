@@ -88,7 +88,7 @@ class SkinAttackTests(unittest.TestCase):
         battle, actor, enemies, _, executor = self.make_battle(
             "Наджия", "Хладнокровная Наджия", (6, 1, 2)
         )
-        enemies[0].effects["percent_shield"] = Effect("percent_shield", 2, 50)
+        enemies[0].effects["negative_immunity"] = Effect("negative_immunity", 2, 1)
         enemies[1].effects["damage_boost"] = Effect("damage_boost", 2, 25)
 
         result = executor.execute(ActionCommand(
@@ -98,7 +98,7 @@ class SkinAttackTests(unittest.TestCase):
 
         # Ваза поражает пронзаемую линию на 8 и снимает положительные эффекты.
         self.assertEqual(enemies[0].current_health, 492)
-        self.assertNotIn("percent_shield", enemies[0].effects)
+        self.assertNotIn("negative_immunity", enemies[0].effects)
         self.assertEqual(enemies[1].current_health, 492)
         self.assertNotIn("damage_boost", enemies[1].effects)
 
