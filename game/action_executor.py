@@ -140,6 +140,24 @@ class ActionExecutor:
             if "silence" in unit.effects or self.battle.get_team_super_charge() < 100:
                 raise ValueError("Супер Наджии сейчас недоступен.")
 
+        # Самооглушение морозной змеи — отдельный блокиратор следующего
+        # действия Наджии. Проверяем его до любых атак/способностей, независимо
+        # от того, как UI передал выбранное действие.
+        nadjiya_self_stun = unit.effects.pop("nadjiya_self_stun", None)
+        if nadjiya_self_stun is not None:
+            unit.effects.pop("stun", None)
+            for event in self.battle.delayed_events:
+                if event.get("source_id") == unit.unit_id and event.get("kind", "").endswith("_basic_charge"):
+                    event["pause_next_tick"] = True
+            self.turn_manager.complete_action(unit.unit_id)
+            self._finish_nadjiya_cold_blood_turn(unit)
+            self.battle.tick_effects(unit.unit_id)
+            return self._result(
+                unit_id=unit.unit_id,
+                kind=action.kind,
+                skipped=True,
+            )
+
         if self.turn_manager.try_skip_stunned_unit(unit.unit_id):
             # Многоходовая обычная атака не продвигается, если боец пропустил
             # собственный ход из-за оглушения.
