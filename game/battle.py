@@ -247,6 +247,26 @@ class Battle:
         if target is None or not target.is_alive:
             return 0
 
+        # «Хладнокровие» подавляет весь урон, который защищённый боец
+        # пытается нанести в рамках своего действия, включая способности,
+        # обходящие apply_attack_damage и вызывающие apply_damage напрямую.
+        source_id = getattr(self, "_active_action_source_id", None)
+        source = self.get_unit(source_id) if source_id is not None else None
+        protection = source.effects.get("nadjiya_cold_blood") if source is not None else None
+        if (
+            protection is not None
+            and source.unit_id != target_id
+            and damage > 0
+        ):
+            nadjiya = self.get_unit(protection.source_id) if protection.source_id is not None else None
+            if nadjiya is not None and nadjiya.is_alive:
+                pending = nadjiya.effects.get("nadjiya_snake_damage_pending")
+                blocked = (pending.power if pending is not None else 0) + damage
+                nadjiya.effects["nadjiya_snake_damage_pending"] = Effect(
+                    "nadjiya_snake_damage_pending", 999, blocked, nadjiya.unit_id
+                )
+            return 0
+
         actual_damage = damage
 
         # Уязвимость от способностей увеличивает следующий входящий урон.
@@ -381,24 +401,16 @@ class Battle:
         if any(e.get("id") == "dodge" and random.random() < 0.05 for e in target.gear_effects):
             return 0
 
-        # «Хладнокровие» блокирует исходящий урон выбранного союзника.
-        # Половина рассчитанного урона станет плоским бонусом к прямому
-        # урону следующей морозной змеи Наджии; ваза не усиливается.
-        cold_blood = attacker.effects.get("nadjiya_cold_blood")
-        if cold_blood is not None and damage > 0:
-            protector = self.get_unit(cold_blood.source_id) if cold_blood.source_id is not None else None
-            if protector is not None and protector.is_alive:
-                stored = protector.effects.get("nadjiya_snake_damage_pending")
-                blocked_total = (stored.power if stored is not None else 0) + damage
-                protector.effects["nadjiya_snake_damage_pending"] = Effect(
-                    "nadjiya_snake_damage_pending", 999, blocked_total, protector.unit_id
-                )
-            damage = 0
-
         self.last_attacker_id = attacker_id
         if attacker.side == "enemy" and target.side == "player":
             self.last_enemy_attacker_id = attacker_id
-        actual = self.apply_damage(target_id, damage)
+        previous_source = getattr(self, "_active_action_source_id", None)
+        if previous_source is None:
+            self._active_action_source_id = attacker_id
+        try:
+            actual = self.apply_damage(target_id, damage)
+        finally:
+            self._active_action_source_id = previous_source
         if actual > 0 and attacker.is_alive:
             clouds = target.effects.get("white_clouds")
             if clouds is not None and clouds.power > 0:
