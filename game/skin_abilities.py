@@ -269,9 +269,8 @@ def execute_skin_attack(battle, actor, selected_target, secondary_target_id=None
         })
 
     elif skin == "Хладнокровная Наджия":
-        # Скин не заменяет базовую механику Наджии: ваза наносит обычный
-        # урон по линии, сохраняет точку попадания и поддерживает выбранную
-        # вторичную цель. Следующий супер выпускает змей возле вазы.
+        # Скин сохраняет двухэтапную базовую атаку Наджии:
+        # сначала ваза поражает линию, затем отдельно выбирается цель змеи.
         from game.new_fighters import execute_attack
         return execute_attack(battle, actor, selected_target, secondary_target_id)
 
