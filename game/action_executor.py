@@ -243,15 +243,12 @@ class ActionExecutor:
         if pending is None or pending.power <= 0:
             return
 
-        # Если Наджия уже действовала в текущей фазе, бонус ждёт следующую.
-        # Иначе он доступен ей позже в этой же фазе. В обоих случаях эффект
-        # исчезает сразу после одного следующего хода игрока.
-        duration = 2 if (
-            self.turn_manager.has_unit_acted(nadjiya.unit_id)
-            or unit.unit_id == nadjiya.unit_id
-        ) else 1
+        # Бонус хранится до следующей морозной змеи, а не до конца
+        # ближайшего раунда: союзник мог уже сходить до применения защиты,
+        # и тогда короткий таймер истекал бы раньше, чем Наджия успевала
+        # использовать усиление.
         nadjiya.effects["nadjiya_snake_damage_boost"] = Effect(
-            "nadjiya_snake_damage_boost", duration, pending.power // 2,
+            "nadjiya_snake_damage_boost", 999, pending.power // 2,
             nadjiya.unit_id, True,
         )
 
