@@ -160,9 +160,30 @@ def test_cold_blooded_nadjiya_vase_and_snake_combo():
 
 def test_cold_blooded_nadjiya_protects_ally_and_stores_half_damage_for_next_attack():
     battle, nadjiya, ally, enemies = make_battle("Наджия", "Хладнокровная Наджия", (1,))
+    ally.effects["flat_shield"] = Effect("flat_shield", 99, 15, 2, max_power=15)
     execute_skin_defense(battle, nadjiya.unit_id, ally.unit_id)
     assert battle.apply_damage(ally.unit_id, 40) == 0
+    assert ally.effects["flat_shield"].power == 15
     assert nadjiya.effects["nadjiya_next_damage"].power == 20
     dealt = battle.apply_attack_damage(nadjiya.unit_id, enemies[0].unit_id, 20)
     assert dealt == 40
     assert "nadjiya_next_damage" not in nadjiya.effects
+
+
+def test_sandbox_can_add_a_fighter_with_a_skin():
+    from game.session import BattleSessions
+
+    sessions = BattleSessions()
+    sessions.create_sandbox_empty(123)
+    unit = sessions.add_sandbox_unit(
+        123, "player",
+        {
+            "name": "Фрэнк",
+            "base_health": 200,
+            "base_attack": 30,
+            "active_skin_name": "Праздничный Фрэнк",
+        },
+        21,
+    )
+    assert unit.skin_name == "Праздничный Фрэнк"
+    assert sessions.export(123)["units"][0]["skin_name"] == "Праздничный Фрэнк"
