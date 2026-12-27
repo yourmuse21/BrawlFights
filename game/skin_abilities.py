@@ -370,16 +370,16 @@ def execute_skin_defense(battle, unit_id, target_id):
         return ActionResult(unit_id=unit_id, kind="defensive", target_id=target.unit_id, affected_target_ids=(target.unit_id,), description=f"Лассо: {target.fighter_name} притянут к Лу и может действовать ещё раз", extra_action=True)
 
     if skin == "Хладнокровная Наджия":
-        # Эффект пропускает ближайшее завершение раунда, чтобы союзник
-        # сохранил его на своей следующей фазе и полностью лишился урона
-        # своей атаки. Половина рассчитанного урона перейдёт Наджии.
+        # Защита блокирует весь исходящий урон союзника в течение его
+        # следующего действия. После этого половина расчётного урона
+        # станет усилением только для змеи Наджии.
         target.effects["nadjiya_cold_blood"] = Effect(
-            "nadjiya_cold_blood", 1, 100, actor.unit_id, True, True
+            "nadjiya_cold_blood", 1, 100, actor.unit_id
         )
         return ActionResult(
             unit_id=unit_id, kind="defensive", target_id=target.unit_id,
             affected_target_ids=(target.unit_id,),
-            description=f"Хладнокровие: урон атаки {target.fighter_name} снижен на 100% на следующий ход; Наджия получит половину этого урона",
+            description=f"Хладнокровие: {target.fighter_name} не наносит урон в следующем действии; половина его расчётного урона усилит следующую змею Наджии",
         )
 
     return None
