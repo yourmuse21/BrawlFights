@@ -368,7 +368,7 @@ def execute_skin_defense(battle, unit_id, target_id):
             abs((pos - 1) // 5 - (actor.position - 1) // 5)
             + abs((pos - 1) % 5 - (actor.position - 1) % 5), pos
         ))
-        if not battle.move_unit(target.unit_id, destination):
+        if destination != target.position and not battle.move_unit(target.unit_id, destination):
             raise ValueError("Не удалось притянуть союзника.")
         return ActionResult(unit_id=unit_id, kind="defensive", target_id=target.unit_id, affected_target_ids=(target.unit_id,), description=f"Лассо: {target.fighter_name} притянут к Лу и может действовать ещё раз", extra_action=True)
 
