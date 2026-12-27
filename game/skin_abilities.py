@@ -243,6 +243,7 @@ def execute_skin_attack(battle, actor, selected_target):
             "damage_reflect", "negative_immunity", "dodge_chance", "white_clouds",
             "chester_flat_damage", "sky_next_damage", "white_regen", "byron_heal",
             "vince_heal", "vince_moths", "volt_level", "chester_bells",
+            "nadjiya_cold_blood", "nadjiya_next_damage",
         }
         for key in list(selected_target.effects):
             if key in positive or selected_target.effects[key].name in positive:
