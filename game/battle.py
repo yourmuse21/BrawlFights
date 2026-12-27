@@ -376,8 +376,12 @@ class Battle:
         for weakness in weaknesses:
             damage = damage * max(0, 100 - weakness.power) // 100
         boost = attacker.effects.get("damage_boost")
-        if boost is not None:
-            damage = damage * (100 + boost.power) // 100
+        frank_garland_boost = attacker.effects.get("frank_holiday_damage_boost")
+        boost_power = (boost.power if boost is not None else 0) + (
+            frank_garland_boost.power if frank_garland_boost is not None else 0
+        )
+        if boost_power:
+            damage = damage * (100 + boost_power) // 100
         next_attack_boost = attacker.effects.pop("next_attack_damage_boost", None)
         if next_attack_boost is not None:
             damage = damage * (100 + next_attack_boost.power) // 100
