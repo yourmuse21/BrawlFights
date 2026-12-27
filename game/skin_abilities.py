@@ -309,6 +309,9 @@ def execute_skin_attack(battle, actor, selected_target, secondary_target_id=None
             # Это собственное ограничение, поэтому иммунитет врага/союзника
             # не должен отменять самооглушение Наджии.
             actor.effects["stun"] = Effect("stun", 1, 0, actor.unit_id)
+            actor.effects["nadjiya_self_stun"] = Effect(
+                "nadjiya_self_stun", 1, 0, actor.unit_id
+            )
 
     return _result(
         actor,
