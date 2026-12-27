@@ -1148,6 +1148,9 @@ def _battle_text(s):
                 label = format_effect_status(effect)
                 if label:
                     statuses.append(label)
+            for event in b.delayed_events:
+                if event.get("kind") == "lou_cactus" and event.get("target_id") == u.unit_id:
+                    statuses.append(f"{emoji('lou_cactus', '🌵')} ({max(0, int(event.get('remaining_rounds', 0)))})")
             status = " · " + " · ".join(statuses) if statuses else ""
             unit_state = format_unit_state(u)
             lines.append(f"{fighter_emoji(u.fighter_name, '👤', u.skin_name)} <b>{u.fighter_name}</b>{unit_state}{_unit_position_label(u)} · {emoji('health', '❤️')} {u.current_health}/{u.max_health}{status}")
