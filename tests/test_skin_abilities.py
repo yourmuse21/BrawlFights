@@ -280,6 +280,7 @@ class SkinDefenseTests(unittest.TestCase):
             )
 
         self.executor.register_ability("test_triple_hit", triple_hit)
+        self.battle.reset_team_super_charge(100)
         before = self.enemy.current_health
         result = self.executor.execute(ActionCommand(
             self.ally.unit_id, "ability", target_id=self.enemy.unit_id,
