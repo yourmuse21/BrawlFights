@@ -1,4 +1,5 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from copy import deepcopy
 from game.battle import Battle, BattleUnit, Effect
 from game.turn_manager import TurnManager
 from game.action_executor import ActionExecutor, ActionCommand
@@ -39,6 +40,17 @@ class BattleSession:
     roborrubka_spawns: int = 0
     roborrubka_defeats_awarded: int = 0
     roborrubka_bosses_spawned: int = 0
+    action_history: list[dict] = field(default_factory=list)
+
+    def __setattr__(self, name, value):
+        # Любое обновление последнего действия автоматически попадает
+        # в короткий журнал, включая действия ИИ и автоматические эффекты.
+        if name == "last_action" and value is not None:
+            history = self.__dict__.get("action_history")
+            if isinstance(history, list):
+                history.append(deepcopy(value))
+                del history[:-5]
+        object.__setattr__(self, name, value)
 
     def confirm_placement(self) -> bool:
         """Завершает расстановку и гарантирует чистое начало хода игрока."""
@@ -394,6 +406,7 @@ class BattleSessions:
             "unit_action_counts": b.unit_action_counts,
             "lucky_drop_earned": b.lucky_drop_earned,
             "last_action": s.last_action,
+            "action_history": s.action_history,
             "placement_complete": s.placement_complete,
             "selected_placement_unit": s.selected_placement_unit,
             "completion_result": s.completion_result,
@@ -533,6 +546,7 @@ class BattleSessions:
             roborrubka_spawns=int(data.get("roborrubka_spawns", 0)),
             roborrubka_defeats_awarded=int(data.get("roborrubka_defeats_awarded", 0)),
             roborrubka_bosses_spawned=int(data.get("roborrubka_bosses_spawned", 0)),
+            action_history=data.get("action_history") or ([data["last_action"]] if data.get("last_action") else []),
         )
         self.sessions[user_id] = session
         return session
