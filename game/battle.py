@@ -669,8 +669,9 @@ class Battle:
             if effect.name in {"byron_poison","beach_byron_poison","nadjiya_poison","chester_poison","snake_poison","byron_heal","vince_heal","white_regen"}:
                 continue
 
-            # Оглушение уменьшается только при пропуске хода.
-            if effect_name == "stun":
+            # Оглушение и служебная метка самооглушения Наджии
+            # сохраняются до начала её следующего собственного хода.
+            if effect_name in {"stun", "nadjiya_self_stun"}:
                 continue
 
             if effect.skip_first_tick:
