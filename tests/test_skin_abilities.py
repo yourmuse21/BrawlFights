@@ -83,6 +83,21 @@ class SkinAttackTests(unittest.TestCase):
         self.assertEqual(enemies[0].effects["weakness"].power, 40)
         self.assertEqual(battle.apply_attack_damage(enemies[0].unit_id, 1, 100), 60)
 
+    def test_cold_blood_nadjiya_uses_two_stage_vase_and_snake_attack(self):
+        battle, actor, enemies, _, executor = self.make_battle(
+            "Наджия", "Хладнокровная Наджия", (1, 2)
+        )
+        result = executor.execute(ActionCommand(
+            actor.unit_id, "attack", enemies[0].unit_id,
+            secondary_target_id=enemies[1].unit_id,
+        ))
+        self.assertEqual(result.damage, 10)
+        self.assertEqual(enemies[0].current_health, 490)
+        self.assertEqual(enemies[1].current_health, 500)
+        poison = next(e for e in enemies[1].effects.values() if e.name == "nadjiya_poison")
+        self.assertEqual(poison.power, 4)
+        self.assertEqual(poison.duration, 3)
+
     def test_egg_tick_hits_three_times_and_silences(self):
         _, _, enemies, _, result = self.attack("Тик", "Яичный Тик")
         self.assertEqual(enemies[0].current_health, 434)
@@ -165,61 +180,50 @@ class SkinDefenseTests(unittest.TestCase):
         self.assertEqual(self.ally.current_health, 142)
         self.assertEqual(self.ally.effects["damage_boost"].power, 15)
 
-    def test_cold_blood_reduces_ally_attack_to_zero_and_buffs_nadjiya(self):
+    def test_cold_blood_blocks_only_selected_ally_next_action_and_boosts_snake(self):
         self.actor.fighter_name = "Наджия"
         self.actor.skin_name = "Хладнокровная Наджия"
-        result = self.apply("Наджия", "Хладнокровная Наджия")
-        effect = self.ally.effects["nadjiya_cold_blood"]
-        self.assertEqual(effect.power, 100)
-        self.assertTrue(effect.round_based)
-        self.assertTrue(effect.skip_first_tick)
+        second_enemy = BattleUnit(102, "Враг 2", "enemy", 2, 500, 50)
+        self.battle.add_unit(second_enemy)
 
-        # Эффект не должен исчезнуть до следующей фазы союзника.
-        self.battle.tick_round_effects("player")
-        self.assertIn("nadjiya_cold_blood", self.ally.effects)
+        # Наджия применяет защиту на Поко.
+        self.apply("Наджия", "Хладнокровная Наджия")
+        self.assertEqual(self.ally.effects["nadjiya_cold_blood"].power, 100)
 
-        # Защита ослабляет исходящую атаку союзника, а не входящий урон.
+        # Входящий урон по Поко не уменьшается.
         incoming = self.battle.apply_attack_damage(self.enemy.unit_id, self.ally.unit_id, 10)
         self.assertEqual(incoming, 10)
 
+        # Следующее действие Поко полностью блокируется; половина
+        # расчётного урона (30) сохраняется для следующей змеи Наджии.
         before = self.enemy.current_health
-        dealt = self.battle.apply_attack_damage(self.ally.unit_id, self.enemy.unit_id, 40)
-        self.assertEqual(dealt, 0)
+        result = self.executor.execute(ActionCommand(
+            self.ally.unit_id, "attack", self.enemy.unit_id
+        ))
         self.assertEqual(self.enemy.current_health, before)
-        self.assertEqual(self.actor.effects["nadjiya_next_damage"].power, 20)
-
-        # Следующая атака Наджии получает накопленные +20 урона.
-        dealt = self.battle.apply_attack_damage(self.actor.unit_id, self.enemy.unit_id, 30)
-        self.assertEqual(dealt, 50)
-        self.assertNotIn("nadjiya_next_damage", self.actor.effects)
-
-    def test_cold_blood_expires_after_the_protected_ally_turn(self):
-        self.actor.fighter_name = "Наджия"
-        self.actor.skin_name = "Хладнокровная Наджия"
-        self.apply("Наджия", "Хладнокровная Наджия")
-        self.battle.tick_round_effects("player")
-        self.battle.tick_round_effects("player")
         self.assertNotIn("nadjiya_cold_blood", self.ally.effects)
+        self.assertEqual(self.actor.effects["nadjiya_snake_damage_boost"].power, 15)
 
-    def test_cold_blood_nadjiya_skin_keeps_vase_and_super_snakes(self):
-        self.actor.fighter_name = "Наджия"
-        self.actor.skin_name = "Хладнокровная Наджия"
-        self.actor.super_charge = 100
-        from game.new_fighters import create_super
-        self.executor.register_ability("nadjiya_super", create_super("Наджия"))
-        result = self.executor.execute(
-            ActionCommand(
-                self.actor.unit_id, "attack", self.enemy.unit_id,
-                followup_ability_id="nadjiya_super",
-            )
+        # Наджия уже действовала в текущей фазе, поэтому бонус ждёт
+        # следующего хода игрока и остаётся активным в течение него.
+        self.battle.tick_round_effects("player")
+        self.assertEqual(self.actor.effects["nadjiya_snake_damage_boost"].power, 15)
+
+        from game.skin_abilities import execute_skin_attack
+        vase_result = execute_skin_attack(
+            self.battle, self.actor, self.enemy, second_enemy.unit_id
         )
-        self.assertEqual(result.damage, 10)
-        self.assertEqual(self.enemy.current_health, 450)
-        self.assertNotIn("nadjiya_vase_position", self.actor.effects)
+        self.assertEqual(vase_result.damage, 10)
+        self.assertEqual(self.enemy.current_health, before - 10)
+        snake_poison = next(
+            e for e in second_enemy.effects.values() if e.name == "nadjiya_poison"
+        )
+        self.assertEqual(snake_poison.power, 19)
+        self.assertNotIn("nadjiya_snake_damage_boost", self.actor.effects)
 
-        snakes = [u for u in self.battle.get_alive_units() if u.fighter_name == "Змея Наджии"]
-        self.assertEqual(len(snakes), 3)
-        self.assertEqual(len(result.affected_target_ids), 4)
+        # После одного следующего хода усиление больше не действует.
+        self.battle.tick_round_effects("player")
+        self.assertNotIn("nadjiya_snake_damage_boost", self.actor.effects)
 
     def test_silence_prevents_super_use(self):
         from game.battle import Effect
