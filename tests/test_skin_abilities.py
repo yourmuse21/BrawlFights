@@ -108,7 +108,11 @@ class SkinAttackTests(unittest.TestCase):
         self.assertEqual(enemies[2].effects["stun"].duration, 1)
         self.assertNotIn("nadjiya_poison", enemies[2].effects)
         self.assertIn("stun", actor.effects)
-        self.assertEqual(actor.effects["stun"].duration, 1)
+        self.assertEqual(actor.effects["stun"].duration, 2)
+        from game.battle_view import format_battle_board
+        board = format_battle_board(battle)
+        self.assertIn("2 хода", board)
+        self.assertIn('emoji-id="5235677185225831962"', board)
         self.assertIn("nadjiya_self_stun", actor.effects)
         self.assertEqual(result.damage, 38)
 
