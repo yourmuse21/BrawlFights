@@ -13,7 +13,9 @@ def format_effect_status(effect) -> str | None:
         "damage_taken_up": ("vulnerability", "🎯"), "percent_shield": ("shield", "🛡"),
         "flat_shield": ("shield", "🛡"), "icy_shield": ("shield", "🛡"),
         "poison": ("poison", "☠️"), "byron_poison": ("poison", "☠️"), "beach_byron_poison": ("poison", "☠️"), "byron_heal": ("heal", "💚"), "white_regen": ("heal", "💚"), "nadjiya_poison": ("poison", "☠️"), "chester_poison": ("poison", "☠️"), "freeze_points": ("freeze", "❄️"), "vince_mark": ("vince_mark", "🎯"), "chester_flat_damage": ("damage_boost", "💥"), "stun": ("stun", "💫"),
-        "nadjiya_cold_blood": ("shield", "🧊"), "nadjiya_next_damage": ("damage_boost", "❄️"),
+        "nadjiya_cold_blood": ("damage_reduction", "🔻"),
+        "nadjiya_snake_damage_boost": ("damage_boost", "⚔️"),
+        "nadjiya_next_damage": ("damage_boost", "❄️"),
         "damage_intercept": ("damage_intercept", "🛡"), "damage_vampirism": ("vampirism", "❤️"),
         "venom_guard": ("venom_shield", "🛡"), "damage_reflect": ("reflect", "↩️"),
         "rudo_counterattack": ("reflect", "👊"),
@@ -21,7 +23,7 @@ def format_effect_status(effect) -> str | None:
     }
     if name not in icons: return None
     key, fallback = icons[name]
-    details = {"damage_boost":f"+{power}%", "weakness":f"−{power}%", "dodge_chance":f"{power}%", "interference":f"{power}%", "damage_taken_up":f"+{power}%", "percent_shield":f"−{power}%", "poison":f"({power})", "byron_poison":f"урон ({power})", "beach_byron_poison":f"урон ({power})", "byron_heal":f"+{power} HP", "white_regen":f"+{power} HP", "nadjiya_poison":f"урон ({power})", "chester_poison":f"урон ({power})", "freeze_points":f"({power}/8)", "vince_mark":f"+{power}%", "chester_flat_damage":f"+{power} урона", "damage_intercept":f"{power}%", "damage_vampirism":f"{power}%", "damage_reflect":f"{power}", "rudo_counterattack":f"{power}%", "nadjiya_next_damage":f"+{power} урона"}
+    details = {"damage_boost":f"+{power}%", "weakness":f"−{power}%", "dodge_chance":f"{power}%", "interference":f"{power}%", "damage_taken_up":f"+{power}%", "percent_shield":f"−{power}%", "poison":f"({power})", "byron_poison":f"урон ({power})", "beach_byron_poison":f"урон ({power})", "byron_heal":f"+{power} HP", "white_regen":f"+{power} HP", "nadjiya_poison":f"урон ({power})", "chester_poison":f"урон ({power})", "freeze_points":f"({power}/8)", "vince_mark":f"+{power}%", "chester_flat_damage":f"+{power} урона", "damage_intercept":f"{power}%", "damage_vampirism":f"{power}%", "damage_reflect":f"{power}", "rudo_counterattack":f"{power}%", "nadjiya_next_damage":f"+{power} урона", "nadjiya_cold_blood":f"−{power}% наносимого урона", "nadjiya_snake_damage_boost":f"+{power} урона"}
     if name in {"flat_shield", "icy_shield"}:
         maximum = effect.max_power if effect.max_power is not None else power
         detail = f"({power}/{maximum})"
@@ -30,6 +32,6 @@ def format_effect_status(effect) -> str | None:
     status = f"{emoji(key, fallback)}{(' ' + detail) if detail else ''}"
     # У поглощающих щитов нет таймера: их прочность уменьшается
     # отдельно в начале каждой фазы игрока.
-    if name in {"freeze_points", "flat_shield", "icy_shield", "nadjiya_next_damage"}:
+    if name in {"freeze_points", "flat_shield", "icy_shield", "nadjiya_next_damage", "nadjiya_snake_damage_boost"}:
         return status
     return f"{status} · {_duration(effect)}"
