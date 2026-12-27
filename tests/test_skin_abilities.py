@@ -109,7 +109,21 @@ class SkinAttackTests(unittest.TestCase):
         self.assertNotIn("nadjiya_poison", enemies[2].effects)
         self.assertIn("stun", actor.effects)
         self.assertEqual(actor.effects["stun"].duration, 1)
+        self.assertIn("nadjiya_self_stun", actor.effects)
         self.assertEqual(result.damage, 38)
+
+        # На следующем собственном ходу Наджия обязана пропустить действие,
+        # даже если UI прислал полноценную команду атаки.
+        enemy_health = enemies[0].current_health
+        executor.turn_manager.current_side = "player"
+        executor.turn_manager.acted_unit_ids.clear()
+        skipped = executor.execute(ActionCommand(
+            actor.unit_id, "attack", enemies[0].unit_id,
+        ))
+        self.assertTrue(skipped.skipped)
+        self.assertEqual(enemies[0].current_health, enemy_health)
+        self.assertNotIn("stun", actor.effects)
+        self.assertNotIn("nadjiya_self_stun", actor.effects)
 
     def test_egg_tick_hits_three_times_and_silences(self):
         _, _, enemies, _, result = self.attack("Тик", "Яичный Тик")
@@ -248,6 +262,34 @@ class SkinDefenseTests(unittest.TestCase):
         # Бонус не переносится на ещё одну змею/атаку.
         self.battle.tick_round_effects("player")
         self.assertNotIn("nadjiya_snake_damage_boost", self.actor.effects)
+
+    def test_cold_blood_blocks_direct_apply_damage_from_protected_ally(self):
+        from game.battle import Effect
+        battle = Battle()
+        nadjiya = BattleUnit(1, "Наджия", "player", 21, 300, 30, skin_name="Хладнокровная Наджия")
+        ally = BattleUnit(2, "Поко", "player", 22, 300, 30)
+        enemy = BattleUnit(101, "Враг", "enemy", 1, 500, 10)
+        for unit in (nadjiya, ally, enemy):
+            battle.add_unit(unit)
+        turns = TurnManager(battle)
+        executor = ActionExecutor(battle, turns)
+        register_defensive_abilities(executor)
+
+        executor.execute(ActionCommand(nadjiya.unit_id, "defensive", ally.unit_id))
+        self.assertIn("nadjiya_cold_blood", ally.effects)
+
+        # Способности некоторых бойцов вызывают apply_damage напрямую,
+        # минуя обычный метод расчёта атаки.
+        battle._active_action_source_id = ally.unit_id
+        dealt = battle.apply_damage(enemy.unit_id, 40)
+        battle._active_action_source_id = None
+        self.assertEqual(dealt, 0)
+        self.assertEqual(enemy.current_health, 500)
+        self.assertEqual(nadjiya.effects["nadjiya_snake_damage_pending"].power, 40)
+
+        executor._finish_nadjiya_cold_blood_turn(ally)
+        self.assertNotIn("nadjiya_cold_blood", ally.effects)
+        self.assertEqual(nadjiya.effects["nadjiya_snake_damage_boost"].power, 20)
 
     def test_nadjiya_effects_show_requested_damage_icons_and_values(self):
         from game.battle import Effect
