@@ -258,7 +258,9 @@ class ActionExecutor:
         # Активный скин заменяет A до обработки базовой механики новых бойцов.
         if attacker.side == "player" and attacker.skin_name != "default":
             from game.skin_abilities import execute_skin_attack
-            skin_result = execute_skin_attack(self.battle, attacker, selected_target)
+            skin_result = execute_skin_attack(
+                self.battle, attacker, selected_target, action.secondary_target_id
+            )
             if skin_result is not None:
                 if skin_result.kind != "charge":
                     self.battle.charge_super(attacker.unit_id)
