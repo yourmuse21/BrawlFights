@@ -34,14 +34,29 @@ def test_holiday_frank_charges_then_hits_and_heals_random_ally():
     assert resolved[-1]["charge_name"] == "Ёлкопад"
 
 
-def test_holiday_frank_garland_stacks_and_caps():
+def test_holiday_frank_garland_stacks_on_frank_and_scales_each_new_target():
     battle, frank, ally, _ = make_battle("Фрэнк", "Праздничный Фрэнк")
-    for _ in range(7):
-        execute_skin_defense(battle, frank.unit_id, ally.unit_id)
-    assert ally.effects["frank_holiday_shield"].power == 50
-    assert ally.effects["damage_boost"].power == 60
-    assert ally.effects["frank_holiday_shield"].duration == 2
-    assert ally.effects["damage_boost"].duration == 2
+    second_ally = BattleUnit(3, "Поко", "player", 23, 200, 30, current_health=100)
+    battle.add_unit(second_ally)
+
+    execute_skin_defense(battle, frank.unit_id, ally.unit_id)
+    assert ally.effects["frank_holiday_shield"].power == 10
+    assert ally.effects["frank_holiday_damage_boost"].power == 12
+
+    execute_skin_defense(battle, frank.unit_id, second_ally.unit_id)
+    assert second_ally.effects["frank_holiday_shield"].power == 20
+    assert second_ally.effects["frank_holiday_damage_boost"].power == 24
+    # Первый союзник сохраняет собственный эффект 10% / 12%.
+    assert ally.effects["frank_holiday_shield"].power == 10
+    assert ally.effects["frank_holiday_damage_boost"].power == 12
+
+    for _ in range(5):
+        execute_skin_defense(battle, frank.unit_id, second_ally.unit_id)
+    assert frank.effects["frank_holiday_garland_stacks"].power == 5
+    assert second_ally.effects["frank_holiday_shield"].power == 50
+    assert second_ally.effects["frank_holiday_damage_boost"].power == 60
+    assert second_ally.effects["frank_holiday_shield"].duration == 2
+    assert second_ally.effects["frank_holiday_damage_boost"].duration == 2
 
 
 def test_santamike_attack_hits_all_and_weakens():
