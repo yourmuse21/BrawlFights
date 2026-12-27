@@ -9,6 +9,9 @@ from game.battle import Effect
 from game.targeting import get_column
 
 
+WINTER_SKINS = {"Праздничный Фрэнк", "Сантамайк", "Снеговик Тик", "Пляжный Байрон", "Бандит Лу", "Хладнокровная Наджия"}
+
+
 SKIN_NAMES = {
     "Шелли": "Бандитка Шелли",
     "Пайпер": "Розовая Пайпер",
@@ -47,12 +50,16 @@ def _result(actor, target_ids, total_damage, kind="attack", extra_action=False, 
     )
 
 
+def has_skin_attack(skin_name: str) -> bool:
+    """Есть ли у скина собственная атака A, заменяющая базовую."""
+    return skin_name in SKIN_NAMES.values() or skin_name in WINTER_SKINS or skin_name == "Вампир Эль Примо"
+
+
 def execute_skin_attack(battle, actor, selected_target):
     """Выполняет A активного скина. None означает обычную базовую атаку."""
     skin = actor.skin_name
 
-    winter_skins = {"Праздничный Фрэнк", "Сантамайк", "Снеговик Тик", "Пляжный Байрон", "Бандит Лу", "Хладнокровная Наджия"}
-    if skin not in SKIN_NAMES.values() and skin not in winter_skins and skin != "Вампир Эль Примо":
+    if not has_skin_attack(skin):
         return None
 
     if selected_target is None or not selected_target.is_alive:
