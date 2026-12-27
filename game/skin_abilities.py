@@ -248,9 +248,9 @@ def execute_skin_attack(battle, actor, selected_target):
         for key in list(selected_target.effects):
             if key in positive or selected_target.effects[key].name in positive:
                 selected_target.effects.pop(key, None)
-        selected_target.effects["beach_byron_poison"] = Effect(
+        battle._apply_effect(selected_target.unit_id, Effect(
             "beach_byron_poison", 3, 6, actor.unit_id, False
-        )
+        ))
         affected.append(selected_target.unit_id)
 
     elif skin == "Бандит Лу":
@@ -329,7 +329,7 @@ def execute_skin_defense(battle, unit_id, target_id):
             battle._apply_effect(target.unit_id, Effect("flat_shield", 99, 15, actor.unit_id, True, max_power=15))
             return ActionResult(unit_id=unit_id, kind="defensive", target_id=target.unit_id, damage=-healed, affected_target_ids=(target.unit_id,), description=f"Подарок по списку: {target.fighter_name} получил подарок (+{healed} HP и щит 15 HP)")
         target.effects["damage_boost"] = Effect("damage_boost", 1, 20, actor.unit_id, True)
-        target.effects["damage_taken_up"] = Effect("damage_taken_up", 1, 20, actor.unit_id, True)
+        battle._apply_effect(target.unit_id, Effect("damage_taken_up", 1, 20, actor.unit_id, True))
         return ActionResult(unit_id=unit_id, kind="defensive", target_id=target.unit_id, affected_target_ids=(target.unit_id,), description=f"Подарок по списку: {target.fighter_name} получил уголь (+20% урона и +20% входящего урона)")
 
     if skin == "Снеговик Тик":
