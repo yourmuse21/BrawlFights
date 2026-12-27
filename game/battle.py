@@ -401,6 +401,19 @@ class Battle:
         if any(e.get("id") == "dodge" and random.random() < 0.05 for e in target.gear_effects):
             return 0
 
+        # Для обычных атак блокируем урон до реакций цели. Это также
+        # предотвращает ложные контратаки от попадания, которое не прошло.
+        cold_blood = attacker.effects.get("nadjiya_cold_blood")
+        if cold_blood is not None and damage > 0:
+            protector = self.get_unit(cold_blood.source_id) if cold_blood.source_id is not None else None
+            if protector is not None and protector.is_alive:
+                stored = protector.effects.get("nadjiya_snake_damage_pending")
+                blocked_total = (stored.power if stored is not None else 0) + damage
+                protector.effects["nadjiya_snake_damage_pending"] = Effect(
+                    "nadjiya_snake_damage_pending", 999, blocked_total, protector.unit_id
+                )
+            damage = 0
+
         self.last_attacker_id = attacker_id
         if attacker.side == "enemy" and target.side == "player":
             self.last_enemy_attacker_id = attacker_id
