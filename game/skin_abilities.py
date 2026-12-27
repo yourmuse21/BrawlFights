@@ -266,6 +266,8 @@ def execute_skin_attack(battle, actor, selected_target):
 
     elif skin == "Хладнокровная Наджия":
         from game.targeting import get_row
+        # Сохраняем точку попадания вазы для неизменённой суперспособности Наджии.
+        actor.effects["nadjiya_vase_position"] = Effect("nadjiya_vase_position", 999, selected_target.position, actor.unit_id)
         direction = -1 if actor.side == "player" else 1
         col = get_column(selected_target.position)
         row = get_row(selected_target.position)
