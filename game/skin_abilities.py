@@ -31,7 +31,7 @@ SKIN_NAMES = {
 }
 
 
-def _result(actor, target_ids, total_damage, kind="attack", extra_action=False, description=None):
+def _result(actor, target_ids, total_damage, kind="attack", extra_action=False, description=None, charge_name=None, charge_total=None):
     ids = tuple(dict.fromkeys(int(x) for x in target_ids))
 
     return ActionResult(
@@ -42,6 +42,8 @@ def _result(actor, target_ids, total_damage, kind="attack", extra_action=False, 
         affected_target_ids=ids,
         extra_action=extra_action,
         description=description,
+        charge_name=charge_name,
+        charge_total=charge_total,
     )
 
 
@@ -215,7 +217,7 @@ def execute_skin_attack(battle, actor, selected_target):
             "target_id": selected_target.unit_id, "side": actor.side,
             "remaining_rounds": 1, "total_rounds": 2,
         })
-        return _result(actor, [selected_target.unit_id], 0, kind="charge")
+        return _result(actor, [selected_target.unit_id], 0, kind="charge", charge_name="Ёлкопад", charge_total=2)
 
     elif skin == "Сантамайк":
         for target in list(enemies):
@@ -232,7 +234,7 @@ def execute_skin_attack(battle, actor, selected_target):
             "target_id": selected_target.unit_id, "side": actor.side,
             "remaining_rounds": 1, "total_rounds": 2,
         })
-        return _result(actor, [selected_target.unit_id], 0, kind="charge")
+        return _result(actor, [selected_target.unit_id], 0, kind="charge", charge_name="Снежкопад", charge_total=2)
 
     elif skin == "Пляжный Байрон":
         positive = {
