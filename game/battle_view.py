@@ -56,7 +56,7 @@ def format_battle_board(battle: Battle) -> str:
             if stun is not None:
                 stun_status = format_effect_status(stun)
                 if stun_status:
-                    state_text += f" {stun_status}"
+                    state_text += f" {stun_status} · оглушена"
             cactus_events = [
                 event for event in battle.delayed_events
                 if event.get("kind") == "lou_cactus" and event.get("target_id") == unit.unit_id
