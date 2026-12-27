@@ -1312,10 +1312,11 @@ def _battle_journal_text(s):
     history = list(getattr(s, "action_history", []) or [])
     if not history and s.last_action:
         history = [s.last_action]
+    journal_title = f"{emoji('attack', '⚔️')} <b>ЖУРНАЛ БОЯ</b>"
     if not history:
-        return "📖 <b>ЖУРНАЛ БОЯ</b>\n\nПока в этом бою ещё не было действий."
+        return journal_title + "\n\nПока в этом бою ещё не было действий."
 
-    lines = ["📖 <b>ЖУРНАЛ БОЯ</b>", "Последние действия (от новых к старым):", ""]
+    lines = [journal_title, "Последние действия (от новых к старым):", ""]
     for entry in reversed(history[-5:]):
         actor = s.battle.get_unit(int(entry.get("unit_id", 0) or 0))
         actor_name = escape(actor.fighter_name if actor else "Боец")
@@ -1330,7 +1331,7 @@ def _battle_journal_text(s):
         elif kind == "defend":
             action = "применил защиту"
         elif kind == "defensive":
-            action = entry.get("description") or "применил защитную способность"
+            action = escape(str(entry.get("description") or "применил защитную способность"))
         elif kind == "heal":
             action = "восстановил здоровье"
         elif kind == "charge":
