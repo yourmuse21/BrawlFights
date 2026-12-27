@@ -234,28 +234,10 @@ class Battle:
 
         return None
 
-    def apply_damage(
-        self,
-    target_id: int,
-        damage: int,
-    ) -> int:
-        if damage < 0:
-            raise ValueError("Урон не может быть отрицательным.")
-
-        target = self.get_unit(target_id)
-
-        if target is None or not target.is_alive:
-            return 0
-
     def _block_nadjiya_outgoing_damage(
         self, target_id: int, damage: int, fallback_source_id: int | None = None,
     ) -> bool:
-        """Блокирует урон в рамках действия союзника под «Хладнокровием».
-
-        Сначала проверяется источник всего текущего действия, затем конкретный
-        атакующий (например, призванная сущность). Благодаря этому защита
-        работает и для прямого урона, и для многоударных/делегированных атак.
-        """
+        """Блокирует урон от действия союзника под «Хладнокровием»."""
         if damage <= 0:
             return False
 
@@ -277,10 +259,7 @@ class Battle:
             return False
 
         protection = source.effects["nadjiya_cold_blood"]
-        nadjiya = (
-            self.get_unit(protection.source_id)
-            if protection.source_id is not None else None
-        )
+        nadjiya = self.get_unit(protection.source_id) if protection.source_id is not None else None
         if nadjiya is not None and nadjiya.is_alive:
             pending = nadjiya.effects.get("nadjiya_snake_damage_pending")
             blocked = (pending.power if pending is not None else 0) + damage
@@ -294,6 +273,17 @@ class Battle:
         target_id: int,
         damage: int,
     ) -> int:
+        if damage < 0:
+            raise ValueError("Урон не может быть отрицательным.")
+
+        target = self.get_unit(target_id)
+        if target is None or not target.is_alive:
+            return 0
+
+        # Общий перехват для способностей, которые вызывают apply_damage
+        # напрямую, не проходя через расчёт обычной атаки.
+        if self._block_nadjiya_outgoing_damage(target_id, damage):
+            return 0
 
         actual_damage = damage
 
