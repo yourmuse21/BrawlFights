@@ -1234,6 +1234,8 @@ def _battle_text(s):
         else:
             action_text = "совершил действие"
         has_description = bool(last.get("description"))
+        if has_description and kind not in {"defensive"}:
+            action_text += " · " + str(last["description"])
         targets = [
             b.get_unit(int(target_id)).fighter_name
             for target_id in last.get("affected_target_ids", [])
