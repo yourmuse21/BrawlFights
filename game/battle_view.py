@@ -51,7 +51,16 @@ def format_battle_board(battle: Battle) -> str:
                 elif effect.name == "percent_shield":
                     shield_parts.append(f"{emoji('shield', '🛡️')} −{effect.power}%")
             state_text = format_unit_state(unit)
-            freeze = unit.effects.get("lou_freeze_points")
+            cactus_events = [
+                event for event in battle.delayed_events
+                if event.get("kind") == "lou_cactus" and event.get("target_id") == unit.unit_id
+            ]
+            if cactus_events:
+                state_text += " " + " ".join(
+                    f"{emoji('lou_cactus', '🌵')} ({max(0, int(event.get('remaining_rounds', 0)))})"
+                    for event in cactus_events
+                )
+            freeze = unit.effects.get("freeze_points") or unit.effects.get("lou_freeze_points")
             if freeze and freeze.power:
                 state_text += f" {emoji('freeze', '❄️')} ({freeze.power}/8)"
             shield_text = f" · {' '.join(shield_parts)}" if shield_parts else ""
