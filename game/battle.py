@@ -280,6 +280,20 @@ class Battle:
             if shield.power <= 0:
                 target.effects.pop(key, None)
 
+        # Хладнокровие Наджии полностью блокирует урон союзнику и
+        # копит половину предотвращённого урона для следующей атаки Наджии.
+        cold_blood = target.effects.get("nadjiya_cold_blood")
+        if cold_blood is not None and actual_damage > 0:
+            prevented = actual_damage
+            protector = self.get_unit(cold_blood.source_id) if cold_blood.source_id is not None else None
+            if protector is not None and protector.is_alive:
+                stored = protector.effects.get("nadjiya_next_damage")
+                bonus = (stored.power if stored is not None else 0) + prevented // 2
+                protector.effects["nadjiya_next_damage"] = Effect(
+                    "nadjiya_next_damage", 999, bonus, protector.unit_id
+                )
+            actual_damage = 0
+
         # Эль Примо принимает указанную долю урона вместо защищаемого союзника.
         intercept = target.effects.get("damage_intercept")
         if intercept is not None and intercept.source_id is not None and actual_damage > 0:
@@ -343,6 +357,11 @@ class Battle:
         import random
         damage = base_damage * 110 // 100 if attacker.rage_active else base_damage
         damage += attacker.damage_bonus
+        # Бонус от «Хладнокровия» расходуется на первую следующую атаку Наджии.
+        if attacker.fighter_name == "Наджия":
+            stored_cold_blood = attacker.effects.pop("nadjiya_next_damage", None)
+            if stored_cold_blood is not None:
+                damage += stored_cold_blood.power
         flat_boost = attacker.effects.get("chester_flat_damage")
         if flat_boost is not None: damage += flat_boost.power
         mark = target.effects.get("vince_mark")
@@ -636,7 +655,7 @@ class Battle:
             if effect.round_based:
                 continue
 
-            if effect.name in {"byron_poison","nadjiya_poison","chester_poison","snake_poison","byron_heal","vince_heal","white_regen"}:
+            if effect.name in {"byron_poison","beach_byron_poison","nadjiya_poison","chester_poison","snake_poison","byron_heal","vince_heal","white_regen"}:
                 continue
 
             # Оглушение уменьшается только при пропуске хода.
