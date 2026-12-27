@@ -269,10 +269,42 @@ def execute_skin_attack(battle, actor, selected_target, secondary_target_id=None
         })
 
     elif skin == "Хладнокровная Наджия":
-        # Скин сохраняет двухэтапную базовую атаку Наджии:
-        # сначала ваза поражает линию, затем отдельно выбирается цель змеи.
-        from game.new_fighters import execute_attack
-        return execute_attack(battle, actor, selected_target, secondary_target_id)
+        # Ваза пронзает линию: 8 прямого урона и снятие положительных эффектов.
+        vase_col = (selected_target.position - 1) % 5
+        vase_row = (selected_target.position - 1) // 5
+        direction = -1 if actor.side == "player" else 1
+        vase_targets = [selected_target]
+        row = vase_row + direction
+        while 0 <= row < 5:
+            unit = battle.get_unit_at(row * 5 + vase_col + 1)
+            if unit is not None and unit.is_alive and unit.side != actor.side:
+                vase_targets.append(unit)
+            row += direction
+
+        positive_effects = {
+            "percent_shield", "flat_shield", "icy_shield",
+            "damage_intercept", "damage_vampirism", "damage_reflect",
+            "negative_immunity", "damage_boost", "dodge_chance",
+            "chester_flat_damage", "frank_holiday_damage_boost",
+            "next_attack_damage_boost", "white_clouds",
+        }
+        for enemy in vase_targets:
+            hit(enemy, 8)
+            for key, effect in list(enemy.effects.items()):
+                if key in positive_effects or effect.name in positive_effects:
+                    enemy.effects.pop(key, None)
+
+        # Морозная змея выбирается отдельно и не может повторно попасть
+        # по врагу, уже поражённому вазой.
+        snake = battle.get_unit(secondary_target_id) if secondary_target_id is not None else None
+        vase_ids = {enemy.unit_id for enemy in vase_targets}
+        if snake is not None and snake.is_alive and snake.side != actor.side and snake.unit_id not in vase_ids:
+            boost = actor.effects.pop("nadjiya_snake_damage_boost", None)
+            snake_damage = 22 + (boost.power if boost is not None else 0)
+            hit(snake, snake_damage)
+            battle.apply_stun(snake.unit_id, 1, source_id=actor.unit_id)
+            # Цена использования морозной змеи: Наджия пропускает следующий ход.
+            battle.apply_stun(actor.unit_id, 1, source_id=actor.unit_id)
 
     return _result(
         actor,
