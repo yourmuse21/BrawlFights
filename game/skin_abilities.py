@@ -315,13 +315,29 @@ def execute_skin_defense(battle, unit_id, target_id):
         raise ValueError("Выбери живого союзника.")
 
     if skin == "Праздничный Фрэнк":
-        shield = target.effects.get("frank_holiday_shield")
-        boost = target.effects.get("damage_boost")
-        shield_power = min(50, (shield.power if shield else 0) + 10)
-        boost_power = min(60, (boost.power if boost else 0) + 12)
-        target.effects["frank_holiday_shield"] = Effect("percent_shield", 2, shield_power, actor.unit_id, True)
-        target.effects["damage_boost"] = Effect("damage_boost", 2, boost_power, actor.unit_id, True)
-        return ActionResult(unit_id=unit_id, kind="defensive", target_id=target.unit_id, affected_target_ids=(target.unit_id,), description=f"Гирлянда: щит −{shield_power}% и +{boost_power}% к урону для {target.fighter_name}")
+        # Уровень гирлянды принадлежит самому Фрэнку, а не союзнику.
+        # Каждый новый запуск усиливает следующий эффект, даже если цель другая.
+        stacks = actor.effects.get("frank_holiday_garland_stacks")
+        stack_count = min(5, (stacks.power if stacks is not None else 0) + 1)
+        actor.effects["frank_holiday_garland_stacks"] = Effect(
+            "frank_holiday_garland_stacks", 999, stack_count, actor.unit_id
+        )
+        shield_power = stack_count * 10
+        boost_power = stack_count * 12
+        # Каждый выбранный союзник получает свой эффект на 2 хода.
+        # Повторный выбор того же союзника обновляет его до нового уровня,
+        # но не увеличивает уровень гирлянды сам по себе.
+        target.effects["frank_holiday_shield"] = Effect(
+            "percent_shield", 2, shield_power, actor.unit_id, True
+        )
+        target.effects["frank_holiday_damage_boost"] = Effect(
+            "damage_boost", 2, boost_power, actor.unit_id, True
+        )
+        return ActionResult(
+            unit_id=unit_id, kind="defensive", target_id=target.unit_id,
+            affected_target_ids=(target.unit_id,),
+            description=f"Гирлянда: {target.fighter_name} получил щит −{shield_power}% и +{boost_power}% к урону",
+        )
 
     if skin == "Сантамайк":
         if random.random() < 0.5:
