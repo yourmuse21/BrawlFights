@@ -93,7 +93,7 @@ class SkinAttackTests(unittest.TestCase):
 
         result = executor.execute(ActionCommand(
             actor.unit_id, "attack", enemies[0].unit_id,
-            secondary_target_id=enemies[1].unit_id,
+            secondary_target_id=enemies[2].unit_id,
         ))
 
         # Ваза поражает пронзаемую линию на 8 и снимает положительные эффекты.
