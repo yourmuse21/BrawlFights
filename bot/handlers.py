@@ -1874,7 +1874,9 @@ async def select_attack(c: CallbackQuery, db_pool):
         if unit.fighter_name == "Вайт":
             result, s = sessions.act(c.from_user.id, uid, None)
             return await _update_battle_screen(c.message, db_pool, c.from_user.id, s)
-        if unit.fighter_name == "Наджия" and unit.skin_name == "default":
+        if unit.fighter_name == "Наджия":
+            # У обычной Наджии и Хладнокровной Наджии одна и та же
+            # двухэтапная атака: сначала выбираем вазу, затем змею.
             targets = get_available_targets(s.battle, unit, attack_type="piercing")
             if not targets: return await _edit_message(c.message, "Нет доступных целей.")
             rows = [[InlineKeyboardButton(text=f"{u.fighter_name} · {u.current_health}/{u.max_health} HP", callback_data=f"nadjiyavase:{uid}:{u.unit_id}")] for u in targets]
@@ -2044,7 +2046,18 @@ async def nadjiya_vase_callback(c: CallbackQuery, db_pool):
     actor = s.battle.get_unit(uid)
     if actor is None or uid not in [u.unit_id for u in s.turns.get_pending_units()]:
         return await c.answer("Этот боец уже не может действовать.", show_alert=True)
-    snake_targets = [u for u in get_available_targets(s.battle, actor) if u.unit_id != vase_id]
+    vase = s.battle.get_unit(vase_id)
+    if vase is None or not vase.is_alive or vase.side == actor.side:
+        return await c.answer("Цель вазы больше недоступна.", show_alert=True)
+    vase_row, vase_col = divmod(vase.position - 1, 5)
+    direction = -1 if actor.side == "player" else 1
+    snake_targets = [
+        u for u in get_available_targets(s.battle, actor, attack_type="piercing")
+        if not (
+            (u.position - 1) % 5 == vase_col
+            and ((u.position - 1) // 5 - vase_row) * direction >= 0
+        )
+    ]
     rows = [[InlineKeyboardButton(text=f"{u.fighter_name} · {u.current_health}/{u.max_health} HP", callback_data=f"nadjiyasnake:{uid}:{vase_id}:{u.unit_id}")] for u in snake_targets]
     rows.append([InlineKeyboardButton(text="Только ваза", callback_data=f"nadjiyasnake:{uid}:{vase_id}:0")])
     if s.battle.get_team_super_charge() >= 100 and "silence" not in actor.effects:
