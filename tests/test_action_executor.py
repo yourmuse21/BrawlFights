@@ -69,7 +69,7 @@ class ActionExecutorTests(unittest.TestCase):
         self.assertEqual(self.player.effects["poison"].duration, 2)
         self.assertEqual(self.player.effects["poison"].power, 8)
 
-    def test_skin_attack_does_not_inherit_thrower_or_piercing_targeting(self):
+    def test_dynamike_skin_attack_can_select_enemy_behind_frontline(self):
         attacker = BattleUnit(
             unit_id=10, fighter_name="Динамайк", side="player",
             position=25, max_health=300, attack=30,
@@ -83,16 +83,14 @@ class ActionExecutorTests(unittest.TestCase):
         turns = TurnManager(battle)
         executor = ActionExecutor(battle, turns)
 
-        # Даже если вызывающая сторона передала thrower/piercing,
-        # атака активного скина должна ограничить выбор передней линией.
-        with self.assertRaisesRegex(ValueError, "цель недоступна"):
-            executor.execute(ActionCommand(
-                unit_id=attacker.unit_id, kind="attack",
-                target_id=behind.unit_id, attack_type="thrower",
-            ))
+        result = executor.execute(ActionCommand(
+            unit_id=attacker.unit_id, kind="attack",
+            target_id=behind.unit_id, attack_type="thrower",
+        ))
 
-        self.assertEqual(behind.current_health, 200)
-        self.assertFalse(turns.has_unit_acted(attacker.unit_id))
+        self.assertEqual(set(result.affected_target_ids), {front.unit_id, behind.unit_id})
+        self.assertEqual(front.current_health, 185)
+        self.assertEqual(behind.current_health, 185)
 
     def test_normal_attack(self):
         result = self.executor.execute(
