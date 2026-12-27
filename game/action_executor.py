@@ -37,6 +37,8 @@ class ActionResult:
     movements: tuple[UnitMovement, ...] = ()
     extra_action: bool = False
     description: str | None = None
+    charge_name: str | None = None
+    charge_total: int | None = None
 
 
 @dataclass
