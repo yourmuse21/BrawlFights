@@ -383,6 +383,9 @@ async def sandbox_back_to_board(c: CallbackQuery):
         return await c.answer("Песочница не найдена.", show_alert=True)
     setup["position"] = None
     setup["side"] = None
+    setup["pending_fighter"] = None
+    setup["skin_options"] = []
+    setup["skin_target_unit_id"] = None
     await c.answer()
     await _edit_message(c.message, _battle_text(s) + "\n\nНажми пустую клетку, чтобы добавить участника.", reply_markup=_battle_keyboard(s))
 
