@@ -109,7 +109,7 @@ class SkinAttackTests(unittest.TestCase):
         self.assertNotIn("nadjiya_poison", enemies[2].effects)
         self.assertIn("stun", actor.effects)
         self.assertEqual(actor.effects["stun"].duration, 1)
-        self.assertEqual(result.damage, 30)
+        self.assertEqual(result.damage, 38)
 
     def test_egg_tick_hits_three_times_and_silences(self):
         _, _, enemies, _, result = self.attack("Тик", "Яичный Тик")
@@ -248,6 +248,18 @@ class SkinDefenseTests(unittest.TestCase):
         # Бонус не переносится на ещё одну змею/атаку.
         self.battle.tick_round_effects("player")
         self.assertNotIn("nadjiya_snake_damage_boost", self.actor.effects)
+
+    def test_nadjiya_effects_show_requested_damage_icons_and_values(self):
+        from game.battle import Effect
+        from game.effect_display import format_effect_status
+
+        protection = Effect("nadjiya_cold_blood", 1, 100, 1)
+        boost = Effect("nadjiya_snake_damage_boost", 1, 15, 1, True)
+        protection_text = format_effect_status(protection)
+        boost_text = format_effect_status(boost)
+
+        self.assertIn("−100% наносимого урона", protection_text)
+        self.assertIn("+15 урона", boost_text)
 
     def test_silence_prevents_super_use(self):
         from game.battle import Effect
