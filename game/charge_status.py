@@ -4,6 +4,8 @@ _DELAYED_EVENT_LABELS = {
     "dynamike_basic_charge": "ЗАРЯДКА АТАКИ",
     "frank_basic_charge": "ЗАРЯДКА АТАКИ",
     "tick_basic_charge": "ЗАРЯДКА АТАКИ",
+    "frank_holiday_basic_charge": "ЗАРЯДКА ЁЛКОПАДА",
+    "snowman_tick_basic_charge": "ЗАРЯДКА СНЕЖКОПАДА",
     "robot_boss_rockets_charge": "ЗАРЯДКА РАКЕТНОГО ЗАЛПА",
     "kaiju_jump_charge": "ЗАРЯДКА ПРЫЖКА",
     "kaiju_bite_charge": "ЗАРЯДКА УКУСА",
@@ -29,6 +31,7 @@ def get_charge_statuses(battle, unit) -> list[str]:
             if kind.endswith("_basic_charge") or kind in {
                 "robot_boss_rockets_charge", "kaiju_jump_charge", "kaiju_bite_charge",
                 "robot_shooter2_charge", "frank_charge", "lou_ice_block_charge",
+                "frank_holiday_basic_charge", "snowman_tick_basic_charge",
             }:
                 total = max(1, int(event.get("total_rounds", 2)))
                 # Первый ход уже потрачен на запуск зарядки.
