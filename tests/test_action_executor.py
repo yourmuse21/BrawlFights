@@ -83,9 +83,11 @@ class ActionExecutorTests(unittest.TestCase):
         turns = TurnManager(battle)
         executor = ActionExecutor(battle, turns)
 
+        # The real session sends the default attack type; the fighter's
+        # thrower class must still allow selecting the rear enemy.
         result = executor.execute(ActionCommand(
             unit_id=attacker.unit_id, kind="attack",
-            target_id=behind.unit_id, attack_type="thrower",
+            target_id=behind.unit_id,
         ))
 
         self.assertEqual(set(result.affected_target_ids), {front.unit_id, behind.unit_id})
