@@ -223,6 +223,14 @@ class ActionExecutor:
             elif attacker.fighter_name == "Поко":
                 attack_type = "column"
 
+        # Тип класса задаёт правила базовой атаки, но не должен автоматически
+        # переноситься на A активного скина. Скин проверяется по обычной
+        # линии целей, а уже сама его реализация определяет дополнительные попадания.
+        if attacker.side == "player" and attacker.skin_name != "default":
+            from game.skin_abilities import has_skin_attack
+            if has_skin_attack(attacker.skin_name):
+                attack_type = "normal"
+
         available_targets = get_available_targets(
             self.battle,
             attacker,
