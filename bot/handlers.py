@@ -1313,7 +1313,7 @@ def _battle_journal_text(s):
     if not history and s.last_action:
         history = [s.last_action]
     if not history:
-        return "📖 <b>ЖУРНАЛ БОЯ</b>\\n\\nПока в этом бою ещё не было действий."
+        return "📖 <b>ЖУРНАЛ БОЯ</b>\n\nПока в этом бою ещё не было действий."
 
     lines = ["📖 <b>ЖУРНАЛ БОЯ</b>", "Последние действия (от новых к старым):", ""]
     for entry in reversed(history[-5:]):
@@ -1359,7 +1359,7 @@ def _battle_journal_text(s):
                 action += f" · лечение {abs(damage)}"
         lines.append(f"{side} <b>{actor_name}</b>: {action}")
 
-    return "\\n".join(lines)
+    return "\n".join(lines)
 
 
 async def _get_or_restore_session(user_id, db_pool):
