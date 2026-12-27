@@ -203,6 +203,12 @@ class SkinDefenseTests(unittest.TestCase):
         self.assertEqual(self.enemy.current_health, before)
         self.assertNotIn("nadjiya_cold_blood", self.ally.effects)
         self.assertEqual(self.actor.effects["nadjiya_snake_damage_boost"].power, 15)
+        # Защита закончилась после одного действия: повторный удар Поко
+        # уже наносит обычный урон.
+        self.assertEqual(
+            self.battle.apply_attack_damage(self.ally.unit_id, second_enemy.unit_id, 30),
+            30,
+        )
 
         # Наджия уже действовала в текущей фазе, поэтому бонус ждёт
         # следующего хода игрока и остаётся активным в течение него.
