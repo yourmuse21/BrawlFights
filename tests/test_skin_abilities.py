@@ -205,18 +205,21 @@ class SkinDefenseTests(unittest.TestCase):
         self.actor.fighter_name = "Наджия"
         self.actor.skin_name = "Хладнокровная Наджия"
         self.actor.super_charge = 100
+        from game.new_fighters import create_super
+        self.executor.register_ability("nadjiya_super", create_super("Наджия"))
         result = self.executor.execute(
-            ActionCommand(self.actor.unit_id, "attack", self.enemy.unit_id)
+            ActionCommand(
+                self.actor.unit_id, "attack", self.enemy.unit_id,
+                followup_ability_id="nadjiya_super",
+            )
         )
         self.assertEqual(result.damage, 10)
         self.assertEqual(self.enemy.current_health, 450)
-        self.assertEqual(self.actor.effects["nadjiya_vase_position"].power, self.enemy.position)
+        self.assertNotIn("nadjiya_vase_position", self.actor.effects)
 
-        from game.new_fighters import create_super
-        snakes_result = create_super("Наджия")(self.battle, self.actor.unit_id, None)
         snakes = [u for u in self.battle.get_alive_units() if u.fighter_name == "Змея Наджии"]
         self.assertEqual(len(snakes), 3)
-        self.assertEqual(len(snakes_result.affected_target_ids), 3)
+        self.assertEqual(len(result.affected_target_ids), 4)
 
     def test_silence_prevents_super_use(self):
         from game.battle import Effect
