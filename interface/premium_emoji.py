@@ -114,6 +114,7 @@ SKIN_EMOJI = {
     "Яблочная Ева": "eve_apple", "Яблочная ева": "eve_apple",
     "Пляжный Фрэнк": "frank_beach", "Пляжный фрэнк": "frank_beach",
     "Волшебник Динамайк": "dynamike_wizard", "Волшебник динамайк": "dynamike_wizard",
+    "Взрывной волшебник Диномайк": "dynamike_wizard", "Взрывной волшебник диномайк": "dynamike_wizard",
     "Яичный Тик": "tick_egg", "Яичный тик": "tick_egg",
     "ВампРимо": "el_primo_vamp", "Вампримо": "el_primo_vamp",
     "Праздничный Фрэнк": "frank_holiday",
