@@ -172,34 +172,39 @@ class ActionExecutor:
                 skipped=True,
             )
 
-        if action.kind == "attack":
-            result = self._execute_attack(action)
-            if action.followup_ability_id:
-                if unit.fighter_name != "Наджия":
-                    raise ValueError("Эта связка доступна только Наджии.")
-                followup = self._execute_ability(ActionCommand(
-                    unit_id=unit.unit_id, kind="ability",
-                    ability_id=action.followup_ability_id,
-                    target_id=action.followup_target_id,
-                ))
-                result.damage += followup.damage
-                result.affected_target_ids = tuple(dict.fromkeys(
-                    result.affected_target_ids + followup.affected_target_ids
-                ))
-                result.battle_finished = self.battle.is_finished
-                result.winner = self.battle.winner
+        previous_action_source = getattr(self.battle, "_active_action_source_id", None)
+        self.battle._active_action_source_id = unit.unit_id
+        try:
+            if action.kind == "attack":
+                result = self._execute_attack(action)
+                if action.followup_ability_id:
+                    if unit.fighter_name != "Наджия":
+                        raise ValueError("Эта связка доступна только для атаки Наджии.")
+                    followup = self._execute_ability(ActionCommand(
+                        unit_id=unit.unit_id, kind="ability",
+                        ability_id=action.followup_ability_id,
+                        target_id=action.followup_target_id,
+                    ))
+                    result.damage += followup.damage
+                    result.affected_target_ids = tuple(dict.fromkeys(
+                        result.affected_target_ids + followup.affected_target_ids
+                    ))
+                    result.battle_finished = self.battle.is_finished
+                    result.winner = self.battle.winner
 
-        elif action.kind == "defend":
-            result = self._execute_defend(action)
+            elif action.kind == "defend":
+                result = self._execute_defend(action)
 
-        elif action.kind == "ability":
-            result = self._execute_ability(action)
+            elif action.kind == "ability":
+                result = self._execute_ability(action)
 
-        elif action.kind == "defensive":
-            result = self._execute_defensive(action)
+            elif action.kind == "defensive":
+                result = self._execute_defensive(action)
 
-        else:
-            raise ValueError(f"Неизвестное действие: {action.kind}")
+            else:
+                raise ValueError(f"Неизвестное действие: {action.kind}")
+        finally:
+            self.battle._active_action_source_id = previous_action_source
 
         # Защита Наджии расходуется после одного полного действия союзника,
         # чтобы все попадания многоударной атаки были заблокированы вместе.
