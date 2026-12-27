@@ -374,7 +374,8 @@ def execute_skin_defense(battle, unit_id, target_id):
         # следующего действия. После этого половина расчётного урона
         # станет усилением только для змеи Наджии.
         target.effects["nadjiya_cold_blood"] = Effect(
-            "nadjiya_cold_blood", 1, 100, actor.unit_id
+            "nadjiya_cold_blood", 1, 100, actor.unit_id,
+            False, True,
         )
         return ActionResult(
             unit_id=unit_id, kind="defensive", target_id=target.unit_id,
