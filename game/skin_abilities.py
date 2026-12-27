@@ -310,11 +310,11 @@ def execute_skin_defense(battle, unit_id, target_id):
 
     if skin == "Праздничный Фрэнк":
         shield = target.effects.get("frank_holiday_shield")
-        boost = target.effects.get("frank_holiday_boost")
+        boost = target.effects.get("damage_boost")
         shield_power = min(50, (shield.power if shield else 0) + 10)
         boost_power = min(60, (boost.power if boost else 0) + 12)
         target.effects["frank_holiday_shield"] = Effect("percent_shield", 2, shield_power, actor.unit_id, True)
-        target.effects["frank_holiday_boost"] = Effect("damage_boost", 2, boost_power, actor.unit_id, True)
+        target.effects["damage_boost"] = Effect("damage_boost", 2, boost_power, actor.unit_id, True)
         return ActionResult(unit_id=unit_id, kind="defensive", target_id=target.unit_id, affected_target_ids=(target.unit_id,), description=f"Гирлянда: щит −{shield_power}% и +{boost_power}% к урону для {target.fighter_name}")
 
     if skin == "Сантамайк":
