@@ -244,21 +244,18 @@ def execute_skin_attack(battle, actor, selected_target):
         return _result(actor, [selected_target.unit_id], 0, kind="charge", charge_name="Снежкопад", charge_total=2)
 
     elif skin == "Пляжный Байрон":
-        positive = {
-            "percent_shield", "flat_shield", "icy_shield", "damage_boost",
-            "next_attack_damage_boost", "damage_intercept", "damage_vampirism",
-            "damage_reflect", "negative_immunity", "dodge_chance", "white_clouds",
-            "chester_flat_damage", "sky_next_damage", "white_regen", "byron_heal",
-            "vince_heal", "vince_moths", "volt_level", "chester_bells",
-            "nadjiya_cold_blood", "nadjiya_next_damage",
-        }
-        for key in list(selected_target.effects):
-            if key in positive or selected_target.effects[key].name in positive:
-                selected_target.effects.pop(key, None)
-        battle._apply_effect(selected_target.unit_id, Effect(
-            "beach_byron_poison", 3, 6, actor.unit_id, False
-        ))
-        affected.append(selected_target.unit_id)
+        # Механика атаки совпадает с обычным Байроном:
+        # 7 урона сразу и ещё по 7 в следующие два хода цели.
+        hit(selected_target, 7)
+        poison_key = "beach_byron_poison"
+        stack_index = 1
+        while f"{poison_key}:{stack_index}" in selected_target.effects:
+            stack_index += 1
+        selected_target.effects[f"{poison_key}:{stack_index}"] = Effect(
+            poison_key, 2, 7, actor.unit_id, False
+        )
+        if selected_target.unit_id not in affected:
+            affected.append(selected_target.unit_id)
 
     elif skin == "Бандит Лу":
         for _ in range(3):
