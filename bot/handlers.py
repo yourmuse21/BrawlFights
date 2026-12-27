@@ -1217,7 +1217,7 @@ def _battle_text(s):
         elif kind == "attack":
             action_text = "совершил атаку"
         elif kind == "charge":
-            charge_name = last.get("charge_name", "атаки")
+            charge_name = last.get("charge_name") or "атаки"
             charge_total = int(last.get("charge_total", 2) or 2)
             if last.get("charge_continuation"):
                 action_text = f"{ 'пропустил ход зарядки' if last.get('skipped') else 'продолжил зарядку' } {charge_name} ({charge_total} хода)"
