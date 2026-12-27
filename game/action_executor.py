@@ -223,9 +223,12 @@ class ActionExecutor:
         # Если Наджия уже действовала в текущей фазе, бонус ждёт следующую.
         # Иначе он доступен ей позже в этой же фазе. В обоих случаях эффект
         # исчезает сразу после одного следующего хода игрока.
-        duration = 2 if self.turn_manager.has_unit_acted(nadjiya.unit_id) else 1
+        duration = 2 if (
+            self.turn_manager.has_unit_acted(nadjiya.unit_id)
+            or unit.unit_id == nadjiya.unit_id
+        ) else 1
         nadjiya.effects["nadjiya_snake_damage_boost"] = Effect(
-            "nadjiya_snake_damage_boost", duration, pending.power,
+            "nadjiya_snake_damage_boost", duration, pending.power // 2,
             nadjiya.unit_id, True,
         )
 
