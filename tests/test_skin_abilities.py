@@ -279,15 +279,23 @@ class SkinDefenseTests(unittest.TestCase):
         self.assertIn("nadjiya_cold_blood", ally.effects)
 
         # Способности некоторых бойцов вызывают apply_damage напрямую,
-        # минуя обычный метод расчёта атаки.
-        battle._active_action_source_id = ally.unit_id
-        dealt = battle.apply_damage(enemy.unit_id, 40)
-        battle._active_action_source_id = None
-        self.assertEqual(dealt, 0)
-        self.assertEqual(enemy.current_health, 500)
-        self.assertEqual(nadjiya.effects["nadjiya_snake_damage_pending"].power, 40)
+        # минуя обычный метод расчёта атаки. Проверяем через ActionExecutor,
+        # чтобы удостовериться, что источник действия передаётся автоматически.
+        def direct_damage(battle_state, unit_id, target_id):
+            dealt_damage = battle_state.apply_damage(target_id, 40)
+            return executor._result(
+                unit_id=unit_id, kind="ability", target_id=target_id,
+                damage=dealt_damage,
+            )
 
-        executor._finish_nadjiya_cold_blood_turn(ally)
+        executor.register_ability("test_direct_damage", direct_damage)
+        battle.reset_team_super_charge(100)
+        result = executor.execute(ActionCommand(
+            ally.unit_id, "ability", target_id=enemy.unit_id,
+            ability_id="test_direct_damage",
+        ))
+        self.assertEqual(result.damage, 0)
+        self.assertEqual(enemy.current_health, 500)
         self.assertNotIn("nadjiya_cold_blood", ally.effects)
         self.assertEqual(nadjiya.effects["nadjiya_snake_damage_boost"].power, 20)
 
