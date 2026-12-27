@@ -1768,16 +1768,17 @@ async def select_attack(c: CallbackQuery, db_pool):
         if unit.fighter_name == "Вайт":
             result, s = sessions.act(c.from_user.id, uid, None)
             return await _update_battle_screen(c.message, db_pool, c.from_user.id, s)
-        from game.skin_abilities import has_skin_attack
-        skin_replaces_attack = has_skin_attack(unit.skin_name)
-        if unit.fighter_name == "Наджия" and not skin_replaces_attack:
+        if unit.fighter_name == "Наджия" and unit.skin_name == "default":
             targets = get_available_targets(s.battle, unit, attack_type="piercing")
             if not targets: return await _edit_message(c.message, "Нет доступных целей.")
             rows = [[InlineKeyboardButton(text=f"{u.fighter_name} · {u.current_health}/{u.max_health} HP", callback_data=f"nadjiyavase:{uid}:{u.unit_id}")] for u in targets]
             rows.append([InlineKeyboardButton(text="↩️ Назад к действиям", callback_data=f"actionback:{uid}")])
             return await _edit_message(c.message, "Выбери врага для вазы:", reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
         attack_type = "normal"
-        if unit.fighter_name == "Вольт" and not skin_replaces_attack:
+        # Метатели и пронзающие сохраняют свободный выбор цели и с активным скином.
+        if unit.fighter_name in {"Динамайк", "Тик", "Наджия"}:
+            attack_type = "thrower" if unit.fighter_name in {"Динамайк", "Тик"} else "piercing"
+        if unit.fighter_name == "Вольт":
             level = unit.effects.get("volt_level")
             if level is not None and level.power >= 3:
                 attack_type = "direct"
