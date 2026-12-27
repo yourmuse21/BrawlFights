@@ -282,12 +282,7 @@ def advance_delayed_events(battle, basic_only=False, side=None):
                 if dealt > 0 and allies:
                     ally = random.choice(allies)
                     healed = battle.heal(ally.unit_id, dealt // 2)
-                    resolved.append({
-                        "unit_id": source.unit_id, "kind": "attack",
-                        "target_id": target.unit_id, "damage": total,
-                        "affected_target_ids": affected,
-                        "description": f"Ёлкопад: {target.fighter_name} получил {dealt} урона; {ally.fighter_name} восстановил {healed} HP",
-                    })
+                    event["description"] = f"Ёлкопад: {target.fighter_name} получил {dealt} урона; {ally.fighter_name} восстановил {healed} HP"
 
         elif kind == "snowman_tick_basic_charge":
             enemies = list(battle.get_alive_units(enemy_side))
@@ -302,12 +297,7 @@ def advance_delayed_events(battle, basic_only=False, side=None):
                 if snow_target.is_alive and random.random() < 0.5:
                     from game.new_fighters import _freeze
                     _freeze(battle, source, snow_target, 1)
-            resolved.append({
-                "unit_id": source.unit_id, "kind": "attack",
-                "target_id": event.get("target_id"), "damage": total,
-                "affected_target_ids": affected,
-                "description": f"Снежкопад: выпущено снежков — {len(affected) if affected else 0}",
-            })
+            event["description"] = "Снежкопад: три снежка обрушились на врагов"
 
         elif kind == "lou_cactus":
             for enemy in list(battle.get_alive_units(enemy_side)):
@@ -479,6 +469,7 @@ def advance_delayed_events(battle, basic_only=False, side=None):
                 "damage": total,
                 "affected_target_ids": affected,
                 "charge_name": {"frank_holiday_basic_charge": "Ёлкопад", "snowman_tick_basic_charge": "Снежкопад"}.get(kind, "атаки"),
+                "description": event.get("description"),
             })
 
         elif kind in {
