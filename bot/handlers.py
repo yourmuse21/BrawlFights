@@ -2049,7 +2049,7 @@ async def nadjiya_vase_callback(c: CallbackQuery, db_pool):
     vase = s.battle.get_unit(vase_id)
     if vase is None or not vase.is_alive or vase.side == actor.side:
         return await c.answer("Цель вазы больше недоступна.", show_alert=True)
-    vase_row, vase_col = divmod(vase.position - 1, 5)
+    _, vase_col = divmod(vase.position - 1, 5)
     direction = -1 if actor.side == "player" else 1
     snake_targets = [
         u for u in get_available_targets(s.battle, actor, attack_type="piercing")
