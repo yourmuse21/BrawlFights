@@ -100,6 +100,7 @@ async def sandbox_command(message: Message, db_pool):
     _SANDBOX_SETUPS[message.from_user.id] = {
         "fighters": fighter_names, "enemies": list(ENEMY_STATS),
         "position": None, "side": None, "move_unit_id": None,
+        "pending_fighter": None, "skin_options": [], "skin_target_unit_id": None,
     }
     s = sessions.create_sandbox_empty(message.from_user.id)
     await message.answer(
@@ -188,7 +189,31 @@ async def sandbox_add_unit(c: CallbackQuery, db_pool):
                 row = await conn.fetchrow("SELECT name, base_health, base_attack FROM fighters WHERE name=$1", name)
             if row is None:
                 return await c.answer("Боец не найден в каталоге.", show_alert=True)
-            sessions.add_sandbox_unit(c.from_user.id, "player", dict(row), position)
+            async with db_pool.acquire() as conn:
+                skin_rows = await conn.fetch(
+                    "SELECT name FROM skins WHERE fighter_id=(SELECT fighter_id FROM fighters WHERE name=$1) AND is_default=FALSE ORDER BY skin_id",
+                    name,
+                )
+            skin_options = ["default"] + [str(item["name"]) for item in skin_rows]
+            if len(skin_options) > 1:
+                setup["pending_fighter"] = dict(row)
+                setup["skin_options"] = skin_options
+                buttons = [
+                    [InlineKeyboardButton(
+                        text="Стандартный образ" if skin == "default" else skin,
+                        callback_data=f"sandbox:skin:{i}",
+                    )]
+                    for i, skin in enumerate(skin_options)
+                ]
+                buttons.append([InlineKeyboardButton(text="↩️ Назад к полю", callback_data="sandbox:back")])
+                await c.answer()
+                return await _edit_message(
+                    c.message, f"Выбери скин для {name}:",
+                    reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons),
+                )
+            choice = dict(row)
+            choice["active_skin_name"] = "default"
+            sessions.add_sandbox_unit(c.from_user.id, "player", choice, position)
         elif kind == "enemy":
             sessions.add_sandbox_unit(c.from_user.id, "enemy", setup["enemies"][index], position)
         else:
@@ -201,6 +226,31 @@ async def sandbox_add_unit(c: CallbackQuery, db_pool):
     setup["position"] = None
     setup["side"] = None
     await c.answer("Добавлено на поле.")
+    await _update_battle_screen(c.message, db_pool, c.from_user.id, s)
+
+
+@router.callback_query(F.data.startswith("sandbox:skin:"))
+async def sandbox_add_with_skin(c: CallbackQuery, db_pool):
+    if c.from_user.id != _TEST_ADMIN_ID:
+        return await c.answer("Эта команда недоступна.", show_alert=True)
+    s = sessions.get(c.from_user.id)
+    setup = _SANDBOX_SETUPS.get(c.from_user.id)
+    if s is None or s.mode != "sandbox" or setup is None or setup.get("pending_fighter") is None:
+        return await c.answer("Сначала выбери бойца.", show_alert=True)
+    try:
+        index = int(c.data.rsplit(":", 1)[1])
+        skin_name = setup["skin_options"][index]
+        position = int(setup["position"])
+        choice = dict(setup["pending_fighter"])
+        choice["active_skin_name"] = skin_name
+        sessions.add_sandbox_unit(c.from_user.id, "player", choice, position)
+    except (ValueError, IndexError, KeyError) as exc:
+        return await c.answer(str(exc) or "Некорректный выбор скина.", show_alert=True)
+    setup["position"] = None
+    setup["side"] = None
+    setup["pending_fighter"] = None
+    setup["skin_options"] = []
+    await c.answer("Боец со скином добавлен на поле.")
     await _update_battle_screen(c.message, db_pool, c.from_user.id, s)
 
 
@@ -219,14 +269,75 @@ async def sandbox_unit_menu(c: CallbackQuery):
     if unit is None or not unit.is_alive:
         return await c.answer("Боец не найден.", show_alert=True)
     side_label = "Наша команда" if unit.side == "player" else "Противник"
-    markup = InlineKeyboardMarkup(inline_keyboard=[
+    menu_rows = [
         [InlineKeyboardButton(text="⚔️ Открыть действия", callback_data=f"cell:{unit.position}")],
+    ]
+    if unit.side == "player":
+        menu_rows.append([InlineKeyboardButton(text="🎨 Сменить скин", callback_data=f"sandbox:skinmenu:{unit_id}")])
+    menu_rows.extend([
         [InlineKeyboardButton(text="↔️ Переместить", callback_data=f"sandbox:move:{unit_id}")],
         [InlineKeyboardButton(text="🗑 Удалить с поля", callback_data=f"sandbox:remove:{unit_id}")],
         [InlineKeyboardButton(text="↩️ Назад к полю", callback_data="sandbox:back")],
     ])
+    markup = InlineKeyboardMarkup(inline_keyboard=menu_rows)
     await c.answer()
     await _edit_message(c.message, f"{side_label}: <b>{escape(unit.fighter_name)}</b>\n❤️ {unit.current_health}/{unit.max_health}\n⚔️ Атака: {unit.attack}\nКлетка: {unit.position}", reply_markup=markup)
+
+
+@router.callback_query(F.data.startswith("sandbox:skinmenu:"))
+async def sandbox_skin_menu(c: CallbackQuery, db_pool):
+    if c.from_user.id != _TEST_ADMIN_ID:
+        return await c.answer("Эта команда недоступна.", show_alert=True)
+    s = sessions.get(c.from_user.id)
+    setup = _SANDBOX_SETUPS.get(c.from_user.id)
+    try:
+        unit_id = int(c.data.rsplit(":", 1)[1])
+    except ValueError:
+        return await c.answer("Некорректный боец.", show_alert=True)
+    unit = s.battle.get_unit(unit_id) if s is not None and setup is not None else None
+    if unit is None or not unit.is_alive or unit.side != "player":
+        return await c.answer("Боец не найден.", show_alert=True)
+    async with db_pool.acquire() as conn:
+        skin_rows = await conn.fetch(
+            "SELECT name FROM skins WHERE fighter_id=(SELECT fighter_id FROM fighters WHERE name=$1) AND is_default=FALSE ORDER BY skin_id",
+            unit.fighter_name,
+        )
+    setup["skin_target_unit_id"] = unit_id
+    setup["skin_options"] = ["default"] + [str(item["name"]) for item in skin_rows]
+    buttons = [
+        [InlineKeyboardButton(
+            text=("✅ " if skin == unit.skin_name else "") + ("Стандартный образ" if skin == "default" else skin),
+            callback_data=f"sandbox:skinapply:{i}",
+        )]
+        for i, skin in enumerate(setup["skin_options"])
+    ]
+    buttons.append([InlineKeyboardButton(text="↩️ К бойцу", callback_data=f"sandbox:unit:{unit_id}")])
+    await c.answer()
+    await _edit_message(c.message, f"Выбери образ для {unit.fighter_name}:", reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons))
+
+
+@router.callback_query(F.data.startswith("sandbox:skinapply:"))
+async def sandbox_apply_skin(c: CallbackQuery, db_pool):
+    if c.from_user.id != _TEST_ADMIN_ID:
+        return await c.answer("Эта команда недоступна.", show_alert=True)
+    s = sessions.get(c.from_user.id)
+    setup = _SANDBOX_SETUPS.get(c.from_user.id)
+    if s is None or s.mode != "sandbox" or setup is None:
+        return await c.answer("Песочница не найдена.", show_alert=True)
+    try:
+        index = int(c.data.rsplit(":", 1)[1])
+        skin_name = setup["skin_options"][index]
+        unit_id = int(setup["skin_target_unit_id"])
+        unit = s.battle.get_unit(unit_id)
+        if unit is None or not unit.is_alive or unit.side != "player":
+            raise ValueError("Боец не найден.")
+        unit.skin_name = skin_name
+    except (ValueError, IndexError, KeyError, TypeError) as exc:
+        return await c.answer(str(exc) or "Некорректный выбор скина.", show_alert=True)
+    setup["skin_target_unit_id"] = None
+    setup["skin_options"] = []
+    await c.answer("Скин изменён.")
+    await _update_battle_screen(c.message, db_pool, c.from_user.id, s)
 
 
 @router.callback_query(F.data.startswith("sandbox:move:"))
