@@ -1003,6 +1003,40 @@ class BattleSessions:
                 if resolved_charges:
                     s.last_action = resolved_charges[-1]
 
+            # Самооглушение «Хладнокровной Наджии» расходуется автоматически
+            # при открытии её следующего хода. Не заставляем игрока нажимать
+            # на бойца, чтобы только тогда увидеть сообщение о пропуске.
+            self_stunned_players = []
+            if t.current_side == "player":
+                for player in b.get_alive_units("player"):
+                    if (
+                        "nadjiya_self_stun" in player.effects
+                        and not t.has_unit_acted(player.unit_id)
+                    ):
+                        player.effects.pop("nadjiya_self_stun", None)
+                        stun = player.effects.get("stun")
+                        if stun is not None and stun.source_id == player.unit_id:
+                            player.effects.pop("stun", None)
+                        t.acted_unit_ids.add(player.unit_id)
+                        b.unit_action_counts[player.unit_id] = (
+                            b.unit_action_counts.get(player.unit_id, 0) + 1
+                        )
+                        self_stunned_players.append(player)
+
+            for player in self_stunned_players:
+                s.last_action = {
+                    "unit_id": player.unit_id, "kind": "wait",
+                    "target_id": None, "damage": 0,
+                    "affected_target_ids": [], "skipped": True,
+                    "shield_applied": False,
+                    "description": "Самооглушение морозной змеи: ход пропущен",
+                }
+
+            if self_stunned_players and not b.is_finished:
+                t.advance_if_phase_complete()
+                if t.current_side == "enemy":
+                    self._run_enemy_phase(s)
+
             # Если все живые бойцы игрока в этот раунд заняты зарядкой,
             # очередь сразу переходит к следующей фазе врагов. Выполняем её,
             # чтобы бой продолжался без дополнительного нажатия.
