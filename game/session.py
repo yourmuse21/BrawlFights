@@ -548,6 +548,8 @@ class BattleSessions:
             "skipped": result.skipped,
             "shield_applied": result.shield_applied,
             "description": result.description,
+            "charge_name": result.charge_name,
+            "charge_total": result.charge_total,
         }
 
     def end_player_turn(self, user_id):
