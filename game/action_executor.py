@@ -205,9 +205,14 @@ class ActionExecutor:
 
     def _finish_nadjiya_cold_blood_turn(self, unit) -> None:
         """Завершает единственный ход союзника под защитой Наджии."""
-        protection = unit.effects.pop("nadjiya_cold_blood", None)
+        protection = unit.effects.get("nadjiya_cold_blood")
         if protection is None or protection.source_id is None:
             return
+        # Если Наджия выбрала саму себя, её собственное действие применения
+        # защиты не должно тут же расходовать эффект.
+        if protection.source_id == unit.unit_id and protection.skip_first_tick:
+            return
+        unit.effects.pop("nadjiya_cold_blood", None)
         nadjiya = self.battle.get_unit(protection.source_id)
         if nadjiya is None or not nadjiya.is_alive:
             return
