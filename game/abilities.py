@@ -285,8 +285,8 @@ def advance_delayed_events(battle, basic_only=False, side=None):
                     event["description"] = f"Ёлкопад: {target.fighter_name} получил {dealt} урона; {ally.fighter_name} восстановил {healed} HP"
 
         elif kind == "snowman_tick_basic_charge":
-            enemies = list(battle.get_alive_units(enemy_side))
             for _ in range(3):
+                enemies = list(battle.get_alive_units(enemy_side))
                 if not enemies:
                     break
                 snow_target = random.choice(enemies)
