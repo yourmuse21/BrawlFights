@@ -1025,7 +1025,7 @@ class BattleSessions:
 
             for player in self_stunned_players:
                 s.last_action = {
-                    "unit_id": player.unit_id, "kind": "wait",
+                    "unit_id": player.unit_id, "kind": "skip",
                     "target_id": None, "damage": 0,
                     "affected_target_ids": [], "skipped": True,
                     "shield_applied": False,
