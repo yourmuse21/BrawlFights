@@ -258,6 +258,20 @@ class Battle:
         if any(e.get("id") == "armored" for e in target.gear_effects):
             actual_damage = actual_damage * 95 // 100
 
+        # Хладнокровие Наджии полностью блокирует урон союзнику и
+        # копит половину предотвращённого урона для следующей атаки Наджии.
+        cold_blood = target.effects.get("nadjiya_cold_blood")
+        if cold_blood is not None and actual_damage > 0:
+            prevented = actual_damage
+            protector = self.get_unit(cold_blood.source_id) if cold_blood.source_id is not None else None
+            if protector is not None and protector.is_alive:
+                stored = protector.effects.get("nadjiya_next_damage")
+                bonus = (stored.power if stored is not None else 0) + prevented // 2
+                protector.effects["nadjiya_next_damage"] = Effect(
+                    "nadjiya_next_damage", 999, bonus, protector.unit_id
+                )
+            actual_damage = 0
+
         shields = [
             effect
             for effect in target.effects.values()
@@ -279,20 +293,6 @@ class Battle:
             actual_damage -= absorbed
             if shield.power <= 0:
                 target.effects.pop(key, None)
-
-        # Хладнокровие Наджии полностью блокирует урон союзнику и
-        # копит половину предотвращённого урона для следующей атаки Наджии.
-        cold_blood = target.effects.get("nadjiya_cold_blood")
-        if cold_blood is not None and actual_damage > 0:
-            prevented = actual_damage
-            protector = self.get_unit(cold_blood.source_id) if cold_blood.source_id is not None else None
-            if protector is not None and protector.is_alive:
-                stored = protector.effects.get("nadjiya_next_damage")
-                bonus = (stored.power if stored is not None else 0) + prevented // 2
-                protector.effects["nadjiya_next_damage"] = Effect(
-                    "nadjiya_next_damage", 999, bonus, protector.unit_id
-                )
-            actual_damage = 0
 
         # Эль Примо принимает указанную долю урона вместо защищаемого союзника.
         intercept = target.effects.get("damage_intercept")
