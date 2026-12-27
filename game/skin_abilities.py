@@ -408,9 +408,11 @@ def execute_skin_defense(battle, unit_id, target_id):
         return ActionResult(unit_id=unit_id, kind="defensive", target_id=target.unit_id, affected_target_ids=(target.unit_id,), description=f"Лассо: {target.fighter_name} притянут к Лу и может действовать ещё раз", extra_action=True)
 
     if skin == "Хладнокровная Наджия":
+        if target.unit_id == actor.unit_id:
+            raise ValueError("Хладнокровие можно наложить только на другого союзника.")
         # Защита блокирует весь исходящий урон союзника в течение его
         # следующего действия. После этого половина расчётного урона
-        # станет усилением только для змеи Наджии.
+        # станет усилением только для следующей морозной змеи Наджии.
         target.effects["nadjiya_cold_blood"] = Effect(
             "nadjiya_cold_blood", 1, 100, actor.unit_id,
             False, True,
