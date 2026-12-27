@@ -886,12 +886,14 @@ def _battle_grid_keyboard(s, placement=False):
                 buttons.append(InlineKeyboardButton(text=label, callback_data=callback))
         rows.append(buttons)
     if sandbox:
+        rows.append([InlineKeyboardButton(text="📖 Журнал", callback_data="journal")])
         rows.append([InlineKeyboardButton(text="⚡ Зарядить супер на 100%", callback_data="sandbox:chargeall")])
         rows.append([InlineKeyboardButton(text="🧹 Очистить поле", callback_data="sandbox:clear")])
         rows.append([InlineKeyboardButton(text="🚪 Закрыть песочницу", callback_data="battlecancel")])
     elif placement:
         rows.append([InlineKeyboardButton(text="✅ Подтвердить", callback_data="placeconfirm")])
     else:
+        rows.append([InlineKeyboardButton(text="📖 Журнал", callback_data="journal")])
         rows.append([InlineKeyboardButton(text="⏭ Закончить ход", callback_data="endturn")])
         rows.append([InlineKeyboardButton(text="🏳️ Окончить бой", callback_data="finishbattle")])
         rows.append([InlineKeyboardButton(text="🚪 Отменить бой", callback_data="battlecancel")])
@@ -1304,6 +1306,61 @@ def _battle_text(s):
             unit_state = format_unit_state(u)
             lines.append(f"{fighter_emoji(u.fighter_name, '👤', u.skin_name)} <b>{u.fighter_name}</b>{unit_state}{_unit_position_label(u)} · {emoji('health', '❤️')} {u.current_health}/{u.max_health}{status}")
     return "\n".join(lines)
+
+def _battle_journal_text(s):
+    """Формирует список пяти последних действий, включая действия противников."""
+    history = list(getattr(s, "action_history", []) or [])
+    if not history and s.last_action:
+        history = [s.last_action]
+    if not history:
+        return "📖 <b>ЖУРНАЛ БОЯ</b>\\n\\nПока в этом бою ещё не было действий."
+
+    lines = ["📖 <b>ЖУРНАЛ БОЯ</b>", "Последние действия (от новых к старым):", ""]
+    for entry in reversed(history[-5:]):
+        actor = s.battle.get_unit(int(entry.get("unit_id", 0) or 0))
+        actor_name = escape(actor.fighter_name if actor else "Боец")
+        side = "🟦" if actor is None or actor.side == "player" else "🔴"
+        kind = entry.get("kind")
+        if entry.get("skipped"):
+            action = "пропустил действие"
+        elif kind == "attack":
+            action = "атаковал"
+        elif kind == "ability":
+            action = "применил суперспособность"
+        elif kind == "defend":
+            action = "применил защиту"
+        elif kind == "defensive":
+            action = entry.get("description") or "применил защитную способность"
+        elif kind == "heal":
+            action = "восстановил здоровье"
+        elif kind == "charge":
+            charge = escape(str(entry.get("charge_name") or "атаку"))
+            action = f"заряжал {charge}"
+        elif kind == "wait":
+            action = "пропустил действие"
+        else:
+            action = "совершил действие"
+
+        description = entry.get("description")
+        if description and kind != "defensive":
+            action += " · " + escape(str(description))
+        else:
+            targets = []
+            for target_id in entry.get("affected_target_ids", []) or []:
+                target = s.battle.get_unit(int(target_id))
+                if target is not None:
+                    targets.append(escape(target.fighter_name))
+            if targets:
+                action += " → " + ", ".join(dict.fromkeys(targets))
+            damage = int(entry.get("damage", 0) or 0)
+            if damage > 0:
+                action += f" · урон {damage}"
+            elif damage < 0:
+                action += f" · лечение {abs(damage)}"
+        lines.append(f"{side} <b>{actor_name}</b>: {action}")
+
+    return "\\n".join(lines)
+
 
 async def _get_or_restore_session(user_id, db_pool):
     session = sessions.get(user_id)
@@ -1719,6 +1776,21 @@ async def end_player_turn_callback(c: CallbackQuery, db_pool):
         return await c.answer(str(exc), show_alert=True)
     await c.answer("Ход завершён")
     await _update_battle_screen(c.message, db_pool, c.from_user.id, s)
+
+
+@router.callback_query(F.data == "journal")
+async def battle_journal(c: CallbackQuery, db_pool):
+    s = await _get_or_restore_session(c.from_user.id, db_pool)
+    if not s:
+        return await c.answer("Бой не найден.", show_alert=True)
+    await c.answer()
+    await _edit_message(
+        c.message,
+        _battle_journal_text(s),
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="↩️ Назад к полю", callback_data="battleback")]
+        ]),
+    )
 
 
 @router.callback_query(F.data == "battleback")
