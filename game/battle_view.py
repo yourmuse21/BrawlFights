@@ -2,6 +2,7 @@
 from __future__ import annotations
 from game.battle import Battle
 from interface.premium_emoji import emoji, fighter_emoji
+from game.effect_display import format_effect_status
 
 
 def _unit_emoji(unit) -> str:
@@ -51,6 +52,11 @@ def format_battle_board(battle: Battle) -> str:
                 elif effect.name == "percent_shield":
                     shield_parts.append(f"{emoji('shield', '🛡️')} −{effect.power}%")
             state_text = format_unit_state(unit)
+            stun = unit.effects.get("stun")
+            if stun is not None:
+                stun_status = format_effect_status(stun)
+                if stun_status:
+                    state_text += f" {stun_status}"
             cactus_events = [
                 event for event in battle.delayed_events
                 if event.get("kind") == "lou_cactus" and event.get("target_id") == unit.unit_id
