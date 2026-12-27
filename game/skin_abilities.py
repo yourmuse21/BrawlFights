@@ -223,7 +223,7 @@ def execute_skin_attack(battle, actor, selected_target):
         for target in list(enemies):
             dealt = hit(target, 11)
             if target.is_alive:
-                battle._apply_effect(target.unit_id, Effect("weakness", 1, 25, actor.unit_id, True))
+                battle._apply_effect(target.unit_id, Effect("weakness", 1, 25, actor.unit_id, True, True))
         return _result(actor, affected, total)
 
     elif skin == "Снеговик Тик":
