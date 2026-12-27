@@ -286,7 +286,9 @@ def execute_skin_attack(battle, actor, selected_target, secondary_target_id=None
             "damage_intercept", "damage_vampirism", "damage_reflect",
             "negative_immunity", "damage_boost", "dodge_chance",
             "chester_flat_damage", "frank_holiday_damage_boost",
-            "next_attack_damage_boost", "white_clouds",
+            "next_attack_damage_boost", "white_clouds", "white_regen",
+            "vince_heal", "byron_heal", "sky_rink", "volt_level",
+            "chester_bells", "vince_moths", "frank_holiday_garland_stacks",
         }
         for enemy in vase_targets:
             hit(enemy, 8)
