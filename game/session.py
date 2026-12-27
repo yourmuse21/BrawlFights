@@ -954,6 +954,13 @@ class BattleSessions:
         if enemy_phase_started and not b.is_finished:
             # При возвращении хода игроку продвигаются только его таймеры.
             automatic_action = b.tick_round_effects("player")
+            # Снимаем визуальное самооглушение только после того, как
+            # Наджия уже пропустила следующий собственный ход.
+            for player in b.get_alive_units("player"):
+                if player.effects.pop("nadjiya_self_stun_clear", None) is not None:
+                    stun = player.effects.get("stun")
+                    if stun is not None and stun.source_id == player.unit_id:
+                        player.effects.pop("stun", None)
             resolved_charges = advance_delayed_events(b, side="player")
             if resolved_charges:
                 s.last_action = resolved_charges[-1]
@@ -1014,9 +1021,12 @@ class BattleSessions:
                         and not t.has_unit_acted(player.unit_id)
                     ):
                         player.effects.pop("nadjiya_self_stun", None)
-                        stun = player.effects.get("stun")
-                        if stun is not None and stun.source_id == player.unit_id:
-                            player.effects.pop("stun", None)
+                        # Не снимаем видимое оглушение сейчас: оно остаётся
+                        # на весь пропускаемый ход и исчезнет после следующей
+                        # фазы противников по маркеру nadjiya_self_stun_clear.
+                        player.effects["nadjiya_self_stun_clear"] = Effect(
+                            "nadjiya_self_stun_clear", 1, 0, player.unit_id
+                        )
                         t.acted_unit_ids.add(player.unit_id)
                         b.unit_action_counts[player.unit_id] = (
                             b.unit_action_counts.get(player.unit_id, 0) + 1
