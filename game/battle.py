@@ -382,8 +382,8 @@ class Battle:
             return 0
 
         # «Хладнокровие» блокирует исходящий урон выбранного союзника.
-        # Половина рассчитанного урона копится отдельно и станет бонусом
-        # только к яду следующей змеи Наджии, не затрагивая вазу.
+        # Половина рассчитанного урона станет плоским бонусом к прямому
+        # урону следующей морозной змеи Наджии; ваза не усиливается.
         cold_blood = attacker.effects.get("nadjiya_cold_blood")
         if cold_blood is not None and damage > 0:
             protector = self.get_unit(cold_blood.source_id) if cold_blood.source_id is not None else None
