@@ -86,10 +86,10 @@ class SkinAttackTests(unittest.TestCase):
     def test_cold_blood_nadjiya_vase_cleanses_and_frost_snake_hits_and_stuns(self):
         from game.battle import Effect
         battle, actor, enemies, _, executor = self.make_battle(
-            "Наджия", "Хладнокровная Наджия", (1, 2, 6)
+            "Наджия", "Хладнокровная Наджия", (6, 1, 2)
         )
         enemies[0].effects["percent_shield"] = Effect("percent_shield", 2, 50)
-        enemies[2].effects["damage_boost"] = Effect("damage_boost", 2, 25)
+        enemies[1].effects["damage_boost"] = Effect("damage_boost", 2, 25)
 
         result = executor.execute(ActionCommand(
             actor.unit_id, "attack", enemies[0].unit_id,
@@ -99,14 +99,14 @@ class SkinAttackTests(unittest.TestCase):
         # Ваза поражает пронзаемую линию на 8 и снимает положительные эффекты.
         self.assertEqual(enemies[0].current_health, 492)
         self.assertNotIn("percent_shield", enemies[0].effects)
-        self.assertEqual(enemies[2].current_health, 492)
-        self.assertNotIn("damage_boost", enemies[2].effects)
+        self.assertEqual(enemies[1].current_health, 492)
+        self.assertNotIn("damage_boost", enemies[1].effects)
 
         # Морозная змея — отдельный прямой удар на 22, а не яд.
-        self.assertEqual(enemies[1].current_health, 478)
-        self.assertIn("stun", enemies[1].effects)
-        self.assertEqual(enemies[1].effects["stun"].duration, 1)
-        self.assertNotIn("nadjiya_poison", enemies[1].effects)
+        self.assertEqual(enemies[2].current_health, 478)
+        self.assertIn("stun", enemies[2].effects)
+        self.assertEqual(enemies[2].effects["stun"].duration, 1)
+        self.assertNotIn("nadjiya_poison", enemies[2].effects)
         self.assertIn("stun", actor.effects)
         self.assertEqual(actor.effects["stun"].duration, 1)
         self.assertEqual(result.damage, 30)
