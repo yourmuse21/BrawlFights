@@ -782,12 +782,45 @@ async def start_level(c:CallbackQuery,db_pool):
 def _placement_text(s):
     return _battle_text(s) + "\n\nРАССТАНОВКА: твои бойцы должны находиться в рядах 4–5."
 
-def _unit_button_emoji(unit):
+def _unit_button_emoji_key(unit, battle=None):
+    """Premium Emoji активного скина/бойца с учётом головы Тика."""
+    if unit.fighter_name == "Голова Тика":
+        # Голова наследует оформление Тика, который её призвал.
+        if battle is not None:
+            event = next(
+                (
+                    event for event in battle.delayed_events
+                    if event.get("kind") == "tick_head"
+                    and event.get("summon_id") == unit.unit_id
+                ),
+                None,
+            )
+            source = battle.get_unit(int(event["source_id"])) if event else None
+            if source is not None:
+                return SKIN_EMOJI.get(source.skin_name or "") or FIGHTER_EMOJI.get("Тик")
+        return FIGHTER_EMOJI.get("Тик")
+
+    if unit.fighter_name == "Тик" and battle is not None:
+        head_is_alive = any(
+            event.get("kind") == "tick_head"
+            and event.get("source_id") == unit.unit_id
+            and (head := battle.get_unit(int(event.get("summon_id", 0)))) is not None
+            and head.is_alive
+            for event in battle.delayed_events
+        )
+        if head_is_alive:
+            return "tick_headless"
+
+    return SKIN_EMOJI.get(unit.skin_name or "") or FIGHTER_EMOJI.get(unit.fighter_name)
+
+
+def _unit_button_emoji(unit, battle=None):
     """Unicode fallback для клиентов/ботов без поддержки custom emoji в кнопках."""
     fallback = {
         "Шелли": "🔫", "Пайпер": "🎯", "Поко": "🎸", "Мортис": "🦇",
         "Ева": "🥚", "Фрэнк": "🔨", "Динамайк": "💣", "Тик": "🤖",
-        "Эль Примо": "💪", "Робот-боксёр": "🥊", "Робот-боксёр 2": "🥊",
+        "Голова Тика": "🤖", "Ель Примо": "💪", "Эль Примо": "💪",
+        "Робот-боксёр": "🥊", "Робот-боксёр 2": "🥊",
         "Робот-стрелок": "🤖", "Робот-стрелок 2": "🤖", "Робот-собачка": "🐶",
         "Робот-босс": "☠️", "Кайдзю": "🦖", "Робот-пирог": "🥧",
         "Робот из прошлого": "🦾",
@@ -795,9 +828,9 @@ def _unit_button_emoji(unit):
     return fallback.get(unit.fighter_name, "👤")
 
 
-def _unit_button_custom_emoji_id(unit):
-    """ID фирменного Premium Emoji бойца для поля inline-кнопок."""
-    emoji_key = FIGHTER_EMOJI.get(unit.fighter_name)
+def _unit_button_custom_emoji_id(unit, battle=None):
+    """ID Premium Emoji активного скина или оригинального пина бойца."""
+    emoji_key = _unit_button_emoji_key(unit, battle)
     return EMOJI_IDS.get(emoji_key) if emoji_key else None
 
 
@@ -816,9 +849,9 @@ def _battle_grid_keyboard(s, placement=False):
             pos = row * 5 + col + 1
             unit = cells.get(pos)
             if sandbox:
-                label = _unit_button_emoji(unit) if unit is not None else "＋"
+                label = _unit_button_emoji(unit, s.battle) if unit is not None else "＋"
                 callback = f"sandbox:unit:{unit.unit_id}" if unit is not None else f"sandbox:cell:{pos}"
-                custom_emoji_id = _unit_button_custom_emoji_id(unit) if unit is not None else None
+                custom_emoji_id = _unit_button_custom_emoji_id(unit, s.battle) if unit is not None else None
                 if custom_emoji_id:
                     buttons.append(InlineKeyboardButton(text="ㅤ", icon_custom_emoji_id=custom_emoji_id, callback_data=callback))
                 else:
@@ -830,23 +863,23 @@ def _battle_grid_keyboard(s, placement=False):
                 elif row >= 3 and unit is None:
                     label, callback = "ㅤ", f"placecell:{selected_id}:{pos}"
                 elif unit is not None and unit.side == "player":
-                    label, callback = _unit_button_emoji(unit), f"place:{unit.unit_id}"
+                    label, callback = _unit_button_emoji(unit, s.battle), f"place:{unit.unit_id}"
                 elif unit is not None:
-                    label, callback = _unit_button_emoji(unit), f"cell:{pos}"
+                    label, callback = _unit_button_emoji(unit, s.battle), f"cell:{pos}"
                 else:
                     label, callback = "ㅤ", "noop"
             elif placement:
                 if unit is not None and unit.side == "player":
-                    label, callback = _unit_button_emoji(unit), f"place:{unit.unit_id}"
+                    label, callback = _unit_button_emoji(unit, s.battle), f"place:{unit.unit_id}"
                 elif unit is not None:
-                    label, callback = _unit_button_emoji(unit), f"cell:{pos}"
+                    label, callback = _unit_button_emoji(unit, s.battle), f"cell:{pos}"
                 else:
                     label, callback = "ㅤ", "noop"
             elif unit is not None:
-                label, callback = _unit_button_emoji(unit), f"cell:{pos}"
+                label, callback = _unit_button_emoji(unit, s.battle), f"cell:{pos}"
             else:
                 label, callback = "ㅤ", "noop"
-            custom_emoji_id = _unit_button_custom_emoji_id(unit) if unit is not None and label == _unit_button_emoji(unit) else None
+            custom_emoji_id = _unit_button_custom_emoji_id(unit, s.battle) if unit is not None and label == _unit_button_emoji(unit, s.battle) else None
             if custom_emoji_id:
                 buttons.append(InlineKeyboardButton(text="ㅤ", icon_custom_emoji_id=custom_emoji_id, callback_data=callback))
             else:
