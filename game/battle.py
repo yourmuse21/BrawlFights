@@ -389,9 +389,9 @@ class Battle:
             protector = self.get_unit(cold_blood.source_id) if cold_blood.source_id is not None else None
             if protector is not None and protector.is_alive:
                 stored = protector.effects.get("nadjiya_snake_damage_pending")
-                bonus = (stored.power if stored is not None else 0) + damage // 2
+                blocked_total = (stored.power if stored is not None else 0) + damage
                 protector.effects["nadjiya_snake_damage_pending"] = Effect(
-                    "nadjiya_snake_damage_pending", 999, bonus, protector.unit_id
+                    "nadjiya_snake_damage_pending", 999, blocked_total, protector.unit_id
                 )
             damage = 0
 
