@@ -178,6 +178,10 @@ class SkinDefenseTests(unittest.TestCase):
         self.battle.tick_round_effects("player")
         self.assertIn("nadjiya_cold_blood", self.ally.effects)
 
+        # Защита ослабляет исходящую атаку союзника, а не входящий урон.
+        incoming = self.battle.apply_attack_damage(self.enemy.unit_id, self.ally.unit_id, 10)
+        self.assertEqual(incoming, 10)
+
         before = self.enemy.current_health
         dealt = self.battle.apply_attack_damage(self.ally.unit_id, self.enemy.unit_id, 40)
         self.assertEqual(dealt, 0)
