@@ -253,6 +253,17 @@ class ActionExecutor:
         if not targets:
             raise ValueError("Нет доступных целей для атаки.")
 
+        # Активный скин заменяет A до обработки базовой механики новых бойцов.
+        if attacker.side == "player" and attacker.skin_name != "default":
+            from game.skin_abilities import execute_skin_attack
+            skin_result = execute_skin_attack(self.battle, attacker, selected_target)
+            if skin_result is not None:
+                if skin_result.kind != "charge":
+                    self.battle.charge_super(attacker.unit_id)
+                skin_result.battle_finished = self.battle.is_finished
+                skin_result.winner = self.battle.winner
+                return skin_result
+
         if attacker.side == "player":
             from game.new_fighters import execute_attack
             custom_result = execute_attack(self.battle, attacker, selected_target, action.secondary_target_id)
@@ -261,18 +272,6 @@ class ActionExecutor:
                 custom_result.battle_finished = self.battle.is_finished
                 custom_result.winner = self.battle.winner
                 return custom_result
-
-        # У активного скина обычная атака A заменяется его авторским действием.
-        if attacker.side == "player" and attacker.skin_name != "default":
-            from game.skin_abilities import execute_skin_attack
-            # Передаём именно выбранную игроком цель. targets[0] может быть
-            # другой целью после сортировки/расширения области атаки.
-            skin_result = execute_skin_attack(self.battle, attacker, selected_target)
-            if skin_result is not None:
-                self.battle.charge_super(attacker.unit_id)
-                skin_result.battle_finished = self.battle.is_finished
-                skin_result.winner = self.battle.winner
-                return skin_result
 
         # Атака Пайпер масштабируется от расстояния до выбранной цели:
         # 10 урона на первой клетке и +8 за каждую следующую клетку.
@@ -418,6 +417,16 @@ class ActionExecutor:
 
     def _execute_defensive(self, action: ActionCommand) -> ActionResult:
         actor = self.battle.get_unit(action.unit_id)
+        if actor is not None and actor.skin_name != "default":
+            from game.skin_abilities import execute_skin_defense
+            skin_result = execute_skin_defense(self.battle, action.unit_id, action.target_id)
+            if skin_result is not None:
+                # «Лассо» даёт дополнительное действие выбранному союзнику,
+                # а не самому Лу. Сбрасываем отметку его прошлого действия.
+                if skin_result.extra_action and skin_result.target_id is not None:
+                    self.turn_manager.acted_unit_ids.discard(skin_result.target_id)
+                    skin_result.extra_action = False
+                return skin_result
         handler = self.defensive_handlers.get(actor.fighter_name)
         if handler is None:
             raise ValueError("Защитная способность этого бойца не подключена.")
