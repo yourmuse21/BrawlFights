@@ -72,10 +72,9 @@ def execute_attack(b,a,t,secondary_target_id=None):
             total+=b.apply_attack_damage(a.unit_id,u.unit_id,10); hit.append(u.unit_id)
         snake=b.get_unit(secondary_target_id) if secondary_target_id is not None else None
         if snake is not None and snake.is_alive and snake.side!=a.side and snake.unit_id not in hit:
-            # Бонус «Хладнокровия» усиливает только яд змеи, но не урон вазы.
-            snake_boost=a.effects.pop("nadjiya_snake_damage_boost",None)
-            snake_damage=4+(snake_boost.power if snake_boost is not None else 0)
-            _stack(snake,"nadjiya_poison",snake_damage,3,a.unit_id);hit.append(snake.unit_id)
+            # Обычная Наджия сохраняет яд; бонус Хладнокровной Наджии
+            # применяется отдельно в обработчике морозной змеи скина.
+            _stack(snake,"nadjiya_poison",4,3,a.unit_id);hit.append(snake.unit_id)
     elif n=="Винс":
         total=b.apply_attack_damage(a.unit_id,t.unit_id,20);hit=[t.unit_id]
     elif n=="Спайк":
