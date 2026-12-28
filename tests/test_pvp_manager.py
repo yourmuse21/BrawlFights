@@ -90,6 +90,19 @@ class PvpManagerTests(unittest.IsolatedAsyncioTestCase):
         finally:
             pvp_module.PLACEMENT_SECONDS, pvp_module.TURN_SECONDS = old_place, old_turn
 
+    async def test_forfeit_finishes_match_and_releases_both_players(self):
+        manager = PvpManager()
+        await manager.enqueue(51)
+        _, match = await manager.enqueue(52)
+        result = await manager.forfeit(51)
+        self.assertIs(result, match)
+        self.assertEqual(match.phase, "finished")
+        self.assertEqual(match.winner_id, 52)
+        self.assertEqual(match.loser_id, 51)
+        self.assertIsNone(manager.get_match(51))
+        self.assertIsNone(manager.get_match(52))
+        await manager.shutdown()
+
 
 if __name__ == "__main__":
     unittest.main()
