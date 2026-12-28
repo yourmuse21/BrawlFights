@@ -374,3 +374,143 @@ class MortisCurtainTests(unittest.TestCase):
         with patch("game.action_executor.random.random", return_value=0.1):
             executor.execute(ActionCommand(enemy.unit_id, "attack", ally.unit_id))
         self.assertEqual(ally.current_health, ally.max_health)
+
+
+class FinalSkinBatchTests(unittest.TestCase):
+    def make_battle(self, fighter, skin, enemy_positions=(1, 2)):
+        battle = Battle()
+        actor = BattleUnit(1, fighter, "player", 22, 300, 30, skin_name=skin)
+        ally = BattleUnit(2, "Поко", "player", 21, 200, 30, current_health=100)
+        enemies = [
+            BattleUnit(101 + i, "Враг", "enemy", pos, 500, 10)
+            for i, pos in enumerate(enemy_positions)
+        ]
+        for unit in (actor, ally, *enemies):
+            battle.add_unit(unit)
+        turns = TurnManager(battle)
+        executor = ActionExecutor(battle, turns)
+        register_defensive_abilities(executor)
+        return battle, actor, ally, enemies, turns, executor
+
+    def test_logmas_spike_hits_selected_target_and_every_enemy_on_its_row(self):
+        _, _, _, enemies, _, executor = self.make_battle(
+            "Спайк", "Бревновогодний Спайк", (1, 2, 6)
+        )
+        result = executor.execute(ActionCommand(1, "attack", 101))
+        self.assertEqual(enemies[0].current_health, 460)
+        self.assertEqual(enemies[1].current_health, 485)
+        self.assertEqual(enemies[2].current_health, 500)
+        self.assertEqual(result.damage, 55)
+
+    def test_secret_agent_volt_strike_lands_at_target_next_turn(self):
+        _, actor, _, enemies, turns, executor = self.make_battle(
+            "Вольт", "Секретный Агент Вольт", (1,)
+        )
+        executor.execute(ActionCommand(1, "attack", enemies[0].unit_id))
+        self.assertEqual(enemies[0].current_health, 500)
+        self.assertEqual(enemies[0].effects["volt_delayed_strike"].power, 30)
+        turns.current_side = "enemy"
+        result = executor.execute(ActionCommand(enemies[0].unit_id, "attack", actor.unit_id))
+        self.assertEqual(enemies[0].current_health, 470)
+        self.assertNotIn("volt_delayed_strike", enemies[0].effects)
+        self.assertGreaterEqual(result.damage, 30)
+
+    def test_dark_chester_self_damage_and_enemy_damage(self):
+        from unittest.mock import patch
+        _, actor, _, enemies, _, executor = self.make_battle(
+            "Честер", "Темный Честер", (1,)
+        )
+        with patch("game.skin_abilities.random.choice", return_value=actor):
+            result = executor.execute(ActionCommand(1, "attack", enemies[0].unit_id))
+        self.assertEqual(actor.current_health, 291)
+        self.assertEqual(enemies[0].current_health, 481)
+        self.assertEqual(result.damage, 19)
+
+    def test_coffee_white_hits_all_and_can_gain_extra_action(self):
+        from unittest.mock import patch
+        _, _, _, enemies, _, executor = self.make_battle(
+            "Вайт", "Кофейный Вайт", (1, 2)
+        )
+        with patch("game.skin_abilities.random.random", return_value=0.1):
+            result = executor.execute(ActionCommand(1, "attack", enemies[0].unit_id))
+        self.assertEqual([enemy.current_health for enemy in enemies], [492, 492])
+        self.assertTrue(result.extra_action)
+
+    def test_penguin_icy_fish_attack_is_32_damage(self):
+        _, _, _, enemies, _, executor = self.make_battle(
+            "Айси", "Пингвиненок Айси", (1,)
+        )
+        executor.execute(ActionCommand(1, "attack", enemies[0].unit_id))
+        self.assertEqual(enemies[0].current_health, 468)
+
+    def test_roller_sky_attack_moves_next_to_target(self):
+        battle, actor, _, enemies, _, executor = self.make_battle(
+            "Скай", "Роликовая Скай", (1,)
+        )
+        executor.execute(ActionCommand(1, "attack", enemies[0].unit_id))
+        self.assertEqual(enemies[0].current_health, 472)
+        self.assertEqual(
+            abs((actor.position - 1) // 5 - (enemies[0].position - 1) // 5)
+            + abs((actor.position - 1) % 5 - (enemies[0].position - 1) % 5),
+            1,
+        )
+        self.assertIs(battle.get_unit_at(actor.position), actor)
+
+    def test_logmas_spike_defense_heals_selected_and_same_row_allies(self):
+        _, actor, ally, _, _, executor = self.make_battle(
+            "Спайк", "Бревновогодний Спайк", (1,)
+        )
+        actor.current_health = 100
+        result = executor.execute(ActionCommand(1, "defensive", ally.unit_id))
+        self.assertEqual(ally.current_health, 132)
+        self.assertEqual(actor.current_health, 112)
+        self.assertEqual(result.damage, -44)
+
+    def test_secret_agent_volt_bodyguard_redirects_attack(self):
+        from unittest.mock import patch
+        battle, actor, ally, enemies, turns, executor = self.make_battle(
+            "Вольт", "Секретный Агент Вольт", (1,)
+        )
+        executor.execute(ActionCommand(1, "defensive", ally.unit_id))
+        turns.current_side = "enemy"
+        with patch("random.random", return_value=0.1):
+            battle.apply_attack_damage(enemies[0].unit_id, ally.unit_id, 50)
+        self.assertEqual(ally.current_health, 100)
+        self.assertEqual(actor.current_health, 250)
+
+    def test_dark_chester_defense_heals_and_applies_vulnerability(self):
+        battle, _, ally, _, _, executor = self.make_battle(
+            "Честер", "Темный Честер", (1,)
+        )
+        ally.position = 16
+        ally.occupied_positions = (16,)
+        battle.units[ally.unit_id].position = 16
+        result = executor.execute(ActionCommand(1, "defensive", ally.unit_id))
+        self.assertEqual(ally.current_health, 130)
+        self.assertEqual(ally.effects["damage_taken_up"].power, 15)
+        self.assertEqual(battle.apply_damage(ally.unit_id, 100), 115)
+        self.assertEqual(result.damage, -30)
+
+    def test_coffee_white_defense_grants_ally_extra_action_and_damage(self):
+        _, _, ally, _, turns, executor = self.make_battle(
+            "Вайт", "Кофейный Вайт", (1,)
+        )
+        turns.acted_unit_ids.add(ally.unit_id)
+        executor.execute(ActionCommand(1, "defensive", ally.unit_id))
+        self.assertNotIn(ally.unit_id, turns.acted_unit_ids)
+        self.assertEqual(ally.effects["damage_boost"].power, 25)
+
+    def test_penguin_icy_defense_adds_70_percent_dodge(self):
+        _, _, ally, _, _, executor = self.make_battle(
+            "Айси", "Пингвиненок Айси", (1,)
+        )
+        executor.execute(ActionCommand(1, "defensive", ally.unit_id))
+        self.assertEqual(ally.effects["dodge_chance"].power, 70)
+
+    def test_roller_sky_defense_adds_two_turn_reflection(self):
+        _, _, ally, _, _, executor = self.make_battle(
+            "Скай", "Роликовая Скай", (1,)
+        )
+        executor.execute(ActionCommand(1, "defensive", ally.unit_id))
+        self.assertEqual(ally.effects["damage_reflect"].power, 20)
+        self.assertEqual(ally.effects["damage_reflect"].duration, 2)
