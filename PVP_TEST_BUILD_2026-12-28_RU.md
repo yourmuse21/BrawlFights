@@ -28,6 +28,6 @@ PvP match state and timers are currently in process memory. A bot process restar
 
 ## Verification
 - GitHub Actions Python compile step succeeded on the latest PvP integration run.
-- PvP manager, battle, and runtime tests passed in the latest run: 400 tests passed overall, including the second-player skin/super, attack handoff, private placement, and end-turn checks.
+- PvP manager, battle, and runtime tests passed in the latest run: 401 tests passed overall, including the second-player skin/super, attack handoff, private placement, and end-turn checks.
 - The repository-wide suite still reports 60 failures in existing non-PvP tests. The same 60-failure baseline appeared in earlier development-branch runs; the full repository suite is therefore not green.
 - Telegram UI handlers compile successfully, but the build has not yet been tested live by two Telegram accounts.
