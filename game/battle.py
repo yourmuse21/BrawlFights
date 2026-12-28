@@ -87,10 +87,17 @@ class BattleUnit:
 
         self.is_alive = self.current_health > 0
         if self.side == "player":
+            # Бубенцы Честера и облака Вайта — механики только базовых
+            # бойцов. Скины не должны получать эти служебные эффекты:
+            # они также отображаются в статусах/возле имени бойца.
+            if self.skin_name != "default":
+                self.effects.pop("chester_bells", None)
+                self.effects.pop("white_clouds", None)
+
             if self.fighter_name == "Вольт": self.effects.setdefault("volt_level", Effect("volt_level",999,1,self.unit_id))
-            elif self.fighter_name == "Честер": self.effects.setdefault("chester_bells", Effect("chester_bells",999,1,self.unit_id))
+            elif self.fighter_name == "Честер" and self.skin_name == "default": self.effects.setdefault("chester_bells", Effect("chester_bells",999,1,self.unit_id))
             elif self.fighter_name == "Винс": self.effects.setdefault("vince_moths", Effect("vince_moths",999,1,self.unit_id))
-            elif self.fighter_name == "Вайт": self.effects.setdefault("white_clouds", Effect("white_clouds",999,0,self.unit_id))
+            elif self.fighter_name == "Вайт" and self.skin_name == "default": self.effects.setdefault("white_clouds", Effect("white_clouds",999,0,self.unit_id))
 
 
 class Battle:
