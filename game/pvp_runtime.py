@@ -110,9 +110,11 @@ class PvpRuntime:
             raise ValueError("PvP-матч не найден.")
         match, battle = current
         async with self._match_locks[match.match_id]:
-            accepted = battle.confirm_placement(user_id)
-            if not accepted:
-                return False, False, match
+            # Both layers track readiness: the battle validates its own
+            # placement state, while the manager owns the shared phase/timer.
+            # The battle method returns True only for the second confirmation,
+            # so do not use that value as the per-player acceptance result.
+            battle.confirm_placement(user_id)
             accepted, started = await self.manager.confirm_placement(user_id)
             if started:
                 battle.start_battle(int(match.current_player_id))
