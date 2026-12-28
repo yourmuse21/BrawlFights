@@ -114,6 +114,31 @@ class PvpManager:
             match.current_player_id = int(user_id)
             self._arm_timer(match, TURN_SECONDS, "turn")
 
+    async def run_turn_action(self, match: PvpMatch, user_id: int, operation):
+        """Run one synchronous battle action atomically against the turn timer.
+
+        operation returns (result, next_player_id, finished, winner_id, loser_id).
+        """
+        finished = False
+        async with match.lock:
+            if match.phase != "battle" or match.current_player_id != int(user_id):
+                raise ValueError("Сейчас не твой ход или матч уже завершён.")
+            result, next_player_id, finished, winner_id, loser_id = operation()
+            if finished:
+                match.phase = "finished"
+                match.winner_id = winner_id
+                match.loser_id = loser_id
+                if match.timer_task and match.timer_task is not asyncio.current_task():
+                    match.timer_task.cancel()
+            elif next_player_id is not None and int(next_player_id) != int(user_id):
+                if int(next_player_id) not in match.player_ids:
+                    raise ValueError("Некорректный следующий игрок.")
+                match.current_player_id = int(next_player_id)
+                self._arm_timer(match, TURN_SECONDS, "turn")
+        if finished:
+            await self._remove_finished_match(match)
+        return result, bool(finished)
+
     async def finish_match(self, match: PvpMatch, winner_id: int | None, loser_id: int | None) -> None:
         """Атомарно завершает матч и освобождает обоих участников."""
         async with match.lock:
