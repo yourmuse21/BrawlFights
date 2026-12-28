@@ -162,6 +162,19 @@ class PvpBattle:
         if self.turns.current_side != previous_side:
             self._begin_side(self.turns.current_side)
 
+    def attack_type_for(self, unit: BattleUnit) -> str:
+        if unit.fighter_name == "Вайт":
+            return "all"
+        if unit.fighter_name in {"Динамайк", "Тик"}:
+            return "thrower"
+        if unit.fighter_name == "Наджия":
+            return "piercing"
+        if unit.fighter_name == "Вольт":
+            level = unit.effects.get("volt_level")
+            if level is not None and level.power >= 3:
+                return "direct"
+        return "normal"
+
     def act(self, user_id: int, unit_id: int, target_id: int | None,
             secondary_target_id: int | None = None, followup_super_target_id: int | None = None):
         previous_side = self.turns.current_side
@@ -169,8 +182,10 @@ class PvpBattle:
             self._after_action(previous_side)
             return None
         ability = "nadjiya_super" if followup_super_target_id is not None else None
+        unit = self.battle.get_unit(int(unit_id))
+        attack_type = self.attack_type_for(unit)
         result = self.executor.execute(ActionCommand(
-            unit_id=int(unit_id), kind="attack", target_id=target_id,
+            unit_id=int(unit_id), kind="attack", target_id=target_id, attack_type=attack_type,
             secondary_target_id=secondary_target_id,
             followup_ability_id=ability, followup_target_id=followup_super_target_id,
         ))
