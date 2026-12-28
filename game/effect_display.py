@@ -1,7 +1,10 @@
 from interface.premium_emoji import emoji
 
 def _duration(effect):
-    n = int(effect.duration)
+    return _duration_value(effect.duration)
+
+def _duration_value(value):
+    n = int(value)
     unit = "ход" if n % 10 == 1 and n % 100 != 11 else ("хода" if n % 10 in (2,3,4) and n % 100 not in (12,13,14) else "ходов")
     return f"{n} {unit}"
 
@@ -35,5 +38,5 @@ def format_effect_status(effect, duration_override: int | None = None) -> str | 
     if name in {"freeze_points", "flat_shield", "icy_shield", "nadjiya_next_damage", "nadjiya_snake_damage_boost"}:
         return status
     if name == "stun" and duration_override is not None:
-        return f"{status} · {_duration(type(\"EffectDuration\", (), {\"duration\": max(1, duration_override)})())}"
+        return f"{status} · {_duration_value(max(1, duration_override))}"
     return f"{status} · {_duration(effect)}"
