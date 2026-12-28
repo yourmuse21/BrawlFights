@@ -19,6 +19,19 @@ class PvpRuntimeTests(unittest.IsolatedAsyncioTestCase):
         if getattr(self, "runtime", None) is not None:
             await self.runtime.shutdown()
 
+    async def test_duplicate_search_does_not_erase_first_team_snapshot(self):
+        self.runtime = PvpRuntime()
+        await self.runtime.enqueue(91, team("Шелли"))
+        with self.assertRaises(ValueError):
+            await self.runtime.enqueue(91, team("Поко"))
+        matched = await self.runtime.enqueue(92, team("Динамайк"))
+        self.assertEqual(matched.status, "matched")
+        self.assertIsNotNone(self.runtime.get(91))
+        self.assertEqual(
+            self.runtime.get(91)[1].visible_units(91)[0].fighter_name,
+            "Шелли",
+        )
+
     async def test_match_starts_after_both_private_placements_confirm(self):
         self.runtime = PvpRuntime()
         first = await self.runtime.enqueue(101, team("Шелли"))
