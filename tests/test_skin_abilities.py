@@ -403,14 +403,14 @@ class FinalSkinBatchTests(unittest.TestCase):
         self.assertEqual(result.damage, 55)
 
     def test_secret_agent_volt_strike_lands_at_target_next_turn(self):
-        _, actor, _, enemies, turns, executor = self.make_battle(
+        _, _, ally, enemies, turns, executor = self.make_battle(
             "Вольт", "Секретный Агент Вольт", (1,)
         )
         executor.execute(ActionCommand(1, "attack", enemies[0].unit_id))
         self.assertEqual(enemies[0].current_health, 500)
         self.assertEqual(enemies[0].effects["volt_delayed_strike"].power, 30)
         turns.current_side = "enemy"
-        result = executor.execute(ActionCommand(enemies[0].unit_id, "attack", actor.unit_id))
+        result = executor.execute(ActionCommand(enemies[0].unit_id, "attack", ally.unit_id))
         self.assertEqual(enemies[0].current_health, 470)
         self.assertNotIn("volt_delayed_strike", enemies[0].effects)
         self.assertGreaterEqual(result.damage, 30)
