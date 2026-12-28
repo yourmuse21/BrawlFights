@@ -294,20 +294,20 @@ class ActionExecutor:
         # Тик и Динамайк могут выбрать любую цель напрямую, Поко поражает
         # всю вертикальную линию выбранной цели. Остальные остаются обычными.
         attack_type = action.attack_type
-        if attack_type == "normal" and attacker.side == "player" and attacker.fighter_name in {"Наджия"}:
+        if attack_type == "normal" and (attacker.side == "player" or self.battle.is_pvp) and attacker.fighter_name in {"Наджия"}:
             attack_type = "piercing"
-        if attack_type == "normal" and attacker.side == "player" and (
+        if attack_type == "normal" and (attacker.side == "player" or self.battle.is_pvp) and (
             attacker.fighter_name == "Вайт"
             or attacker.skin_name == "Кофейный Вайт"
         ):
             # Базовый Вайт и Кофейный Вайт бьют всех врагов без выбора цели.
             attack_type = "all"
-        if attack_type == "normal" and attacker.side == "player" and attacker.fighter_name in {"Байрон","Лу","Винс","Спайк","Честер","Айси","Скай"}:
+        if attack_type == "normal" and (attacker.side == "player" or self.battle.is_pvp) and attacker.fighter_name in {"Байрон","Лу","Винс","Спайк","Честер","Айси","Скай"}:
             attack_type = "normal"
-        if attack_type == "normal" and attacker.side == "player" and attacker.fighter_name == "Вольт":
+        if attack_type == "normal" and (attacker.side == "player" or self.battle.is_pvp) and attacker.fighter_name == "Вольт":
             level = attacker.effects.get("volt_level")
             attack_type = "direct" if level and level.power >= 3 else "normal"
-        if attack_type == "normal" and attacker.side == "player":
+        if attack_type == "normal" and (attacker.side == "player" or self.battle.is_pvp):
             if attacker.fighter_name in {"Тик", "Динамайк"}:
                 attack_type = "direct"
             elif attacker.fighter_name == "Поко":
@@ -346,7 +346,7 @@ class ActionExecutor:
             raise ValueError("Нет доступных целей для атаки.")
 
         # Активный скин заменяет A до обработки базовой механики новых бойцов.
-        if attacker.side == "player" and attacker.skin_name != "default":
+        if (attacker.side == "player" or self.battle.is_pvp) and attacker.skin_name != "default":
             from game.skin_abilities import execute_skin_attack
             skin_result = execute_skin_attack(
                 self.battle, attacker, selected_target, action.secondary_target_id
@@ -358,7 +358,7 @@ class ActionExecutor:
                 skin_result.winner = self.battle.winner
                 return skin_result
 
-        if attacker.side == "player":
+        if (attacker.side == "player" or self.battle.is_pvp):
             from game.new_fighters import execute_attack
             custom_result = execute_attack(self.battle, attacker, selected_target, action.secondary_target_id)
             if custom_result is not None:
@@ -369,7 +369,7 @@ class ActionExecutor:
 
         # Атака Пайпер масштабируется от расстояния до выбранной цели:
         # 10 урона на первой клетке и +8 за каждую следующую клетку.
-        if attacker.side == "player" and attacker.fighter_name == "Пайпер":
+        if (attacker.side == "player" or self.battle.is_pvp) and attacker.fighter_name == "Пайпер":
             distance = abs((attacker.position - 1) // 5 - (selected_target.position - 1) // 5) + abs((attacker.position - 1) % 5 - (selected_target.position - 1) % 5)
             damage = 10 + max(0, distance - 1) * 8
             dealt = self.battle.apply_attack_damage(attacker.unit_id, selected_target.unit_id, damage)
@@ -383,7 +383,7 @@ class ActionExecutor:
             "Фрэнк": ("frank_basic_charge", 50),
             "Тик": ("tick_basic_charge", 14),
         }
-        if attacker.side == "player" and attacker.fighter_name in charged_specs:
+        if (attacker.side == "player" or self.battle.is_pvp) and attacker.fighter_name in charged_specs:
             event_kind, power = charged_specs[attacker.fighter_name]
             # Защита от повторного запуска зарядки тем же бойцом.
             if any(e.get("source_id") == attacker.unit_id and e.get("kind", "").endswith("_basic_charge") for e in self.battle.delayed_events):
@@ -411,7 +411,7 @@ class ActionExecutor:
         for target in targets:
             # Помехи Робота из прошлого: один бросок на всю атаку по каждой
             # защищённой цели. При срабатывании отменяются все попадания этой атаки.
-            interference = target.effects.get("interference") if attacker.side == "player" else None
+            interference = target.effects.get("interference") if (attacker.side == "player" or self.battle.is_pvp) else None
             if interference is not None and random.random() < interference.power / 100:
                 continue
             # «Занавес» Мортиса: один шанс промаха на всю вражескую атаку,
@@ -419,11 +419,11 @@ class ActionExecutor:
             dodge = target.effects.get("dodge_chance") if attacker.side == "enemy" else None
             if dodge is not None and random.random() < dodge.power / 100:
                 continue
-            if attacker.side == "player" and attacker.fighter_name == "Ева":
+            if (attacker.side == "player" or self.battle.is_pvp) and attacker.fighter_name == "Ева":
                 # Обычная атака Евы — три последовательных яйца с разным уроном.
                 # Активный скин «Яблочная Ева» обрабатывается выше отдельно.
                 hit_damages = (18, 12, 6)
-            elif attacker.side == "player" and attacker.fighter_name == "Шелли":
+            elif (attacker.side == "player" or self.battle.is_pvp) and attacker.fighter_name == "Шелли":
                 same_row = (attacker.position - 1) // 5 == (target.position - 1) // 5
                 same_column = (attacker.position - 1) % 5 == (target.position - 1) % 5
                 shelly_damage = attack_damage * 150 // 100 if same_row or same_column else attack_damage
@@ -458,7 +458,7 @@ class ActionExecutor:
 
         # Мортис после успешной обычной атаки делает шаг к фактически
         # поражённому противнику. Если клетка занята/за пределами поля — остаётся.
-        if (attacker.side == "player" and attacker.fighter_name == "Мортис"
+        if ((attacker.side == "player" or self.battle.is_pvp) and attacker.fighter_name == "Мортис"
                 and affected_target_ids):
             movement = self.battle.move_one_step_toward(attacker.unit_id, affected_target_ids[0])
             if movement:
@@ -547,7 +547,7 @@ class ActionExecutor:
         unit = self.battle.get_unit(action.unit_id)
         if "silence" in unit.effects:
             raise ValueError("Боец не может использовать суперспособность под запретом.")
-        if self.battle.get_team_super_charge() < 100:
+        if self.battle.get_team_super_charge(unit.side) < 100:
             raise ValueError("Супер ещё не заряжен полностью.")
 
         result = handler(
