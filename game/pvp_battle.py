@@ -131,6 +131,13 @@ class PvpBattle:
                 self.turns.acted_unit_ids.add(int(uid))
         self.battle.tick_round_effects(side)
         self._check_winner()
+        # Delayed effects can consume every living fighter's action for this
+        # side. Never leave a match waiting on a side with no pending units.
+        if not self.finished and self.turns.is_phase_complete():
+            previous_side = self.turns.current_side
+            self.turns.advance_if_phase_complete()
+            if self.turns.current_side != previous_side:
+                self._begin_side(self.turns.current_side)
 
     def _check_winner(self) -> None:
         alive = {side: self.battle.get_alive_units(side) for side in ("player", "enemy")}
