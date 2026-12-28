@@ -350,7 +350,7 @@ class Battle:
 
         # Пассивные способности Эль Примо и Фрэнка: +5% заряда
         # за каждый отдельный фактически полученный урон.
-        if actual_damage > 0 and target.side == "player" and target.fighter_name in {"Эль Примо", "Фрэнк"}:
+        if actual_damage > 0 and (target.side == "player" or self.is_pvp) and target.fighter_name in {"Эль Примо", "Фрэнк"}:
             self.charge_super(target.unit_id, 5)
 
         # Пассивка Кайдзю: при первом достижении половины здоровья
@@ -765,8 +765,8 @@ class Battle:
                         delayed_activations.append((unit.unit_id, effect.power))
         # Поглощающие щиты союзников теряют 25% максимальной прочности
         # один раз в начале каждой новой фазы игрока, а не после личного действия.
-        if side == "player":
-            for unit in self.get_alive_units("player"):
+        if side == "player" or self.is_pvp:
+            for unit in self.get_alive_units(side):
                 for key, effect in list(unit.effects.items()):
                     if effect.name not in {"flat_shield", "icy_shield"}:
                         continue
@@ -800,8 +800,13 @@ class Battle:
             for ally in list(self.get_alive_units("player")):
                 self.apply_damage(ally.unit_id, 25)
 
-        # Пассивка Мортиса: за смерть любого противника восстанавливает 15% максимального HP.
-        if unit.side == "enemy":
+        # Пассивка Мортиса: за смерть противника восстанавливает 15% HP.
+        if self.is_pvp:
+            mortis_side = "enemy" if unit.side == "player" else "player"
+            for mortis in self.get_alive_units(mortis_side):
+                if mortis.fighter_name == "Мортис":
+                    self.heal(mortis.unit_id, mortis.max_health * 15 // 100)
+        elif unit.side == "enemy":
             for mortis in self.get_alive_units("player"):
                 if mortis.fighter_name == "Мортис":
                     self.heal(mortis.unit_id, mortis.max_health * 15 // 100)
