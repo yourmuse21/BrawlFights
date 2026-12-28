@@ -134,24 +134,29 @@ class PvpRuntime:
         if current is None:
             raise ValueError("PvP-матч не найден.")
         match, battle = current
-        async with self._match_locks[match.match_id]:
-            if match.phase != "battle":
-                raise ValueError("Сейчас нельзя совершать боевые действия.")
-            if match.current_player_id != int(user_id):
-                raise ValueError("Сейчас ход соперника.")
+
+        def apply():
             result = operation(battle)
             if battle.finished:
-                await self.manager.finish_match(match, battle.winner_id, user_id if battle.winner_id != user_id else match.opponent(user_id))
-                await self.notify(match, self._result_text(match))
-                self._cleanup(match)
-                return result, battle, "finished"
+                loser_id = (
+                    match.opponent(int(user_id))
+                    if battle.winner_id == int(user_id)
+                    else int(user_id)
+                )
+                return result, None, True, battle.winner_id, loser_id
             side = battle.turns.current_side
             next_player = battle.player_ids[0] if side == "player" else battle.player_ids[1]
-            if next_player != int(user_id):
-                await self.manager.start_turn_timer(match, next_player)
-                return result, battle, "opponent"
-            # Same player may still have unused fighters this phase.
-            return result, battle, "same"
+            return result, next_player, False, None, None
+
+        result, finished = await self.manager.run_turn_action(match, int(user_id), apply)
+        if finished:
+            await self.notify(match, self._result_text(match))
+            self._cleanup(match)
+            return result, battle, "finished"
+
+        next_player = match.current_player_id
+        status = "opponent" if next_player != int(user_id) else "same"
+        return result, battle, status
 
     async def forfeit(self, user_id: int) -> PvpMatch:
         current = self.get(user_id)
