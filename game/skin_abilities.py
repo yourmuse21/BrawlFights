@@ -68,7 +68,9 @@ def execute_skin_attack(battle, actor, selected_target, secondary_target_id=None
     if not has_skin_attack(skin):
         return None
 
-    if selected_target is None or not selected_target.is_alive:
+    # Кофейный Вайт атакует всех противников одновременно и не требует
+    # выбранной цели. Для остальных скинов цель обязательна.
+    if skin != "Кофейный Вайт" and (selected_target is None or not selected_target.is_alive):
         raise ValueError("Выбери живого противника.")
 
     enemies = battle.get_alive_units(
