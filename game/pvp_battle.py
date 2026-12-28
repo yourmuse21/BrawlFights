@@ -151,7 +151,8 @@ class PvpBattle:
 
     def act(self, user_id: int, unit_id: int, target_id: int | None,
             secondary_target_id: int | None = None, followup_super_target_id: int | None = None):
-        self._assert_turn(user_id, unit_id)
+        if not self._assert_turn(user_id, unit_id):
+            return None
         ability = "nadjiya_super" if followup_super_target_id is not None else None
         result = self.executor.execute(ActionCommand(
             unit_id=int(unit_id), kind="attack", target_id=target_id,
@@ -162,14 +163,16 @@ class PvpBattle:
         return result
 
     def use_defensive(self, user_id: int, unit_id: int, target_id: int | None = None):
-        self._assert_turn(user_id, unit_id)
+        if not self._assert_turn(user_id, unit_id):
+            return None
         result = self.executor.execute(ActionCommand(
             unit_id=int(unit_id), kind="defensive", target_id=target_id))
         self._after_action()
         return result
 
     def use_super(self, user_id: int, unit_id: int, target_id: int | None = None):
-        self._assert_turn(user_id, unit_id)
+        if not self._assert_turn(user_id, unit_id):
+            return None
         unit = self.battle.get_unit(int(unit_id))
         ability_id = {
             "Шелли": "shelly_super", "Эль Примо": "el_primo_super",
@@ -198,4 +201,5 @@ class PvpBattle:
             raise ValueError("Сейчас ход соперника.")
         if self.turns.try_skip_stunned_unit(int(unit_id)):
             self._after_action()
-            raise ValueError("Боец оглушён и пропускает действие.")
+            return False
+        return True
