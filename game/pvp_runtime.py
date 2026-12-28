@@ -155,7 +155,7 @@ class PvpRuntime:
         def apply():
             result = operation(battle)
             if battle.finished:
-                loser_id = (
+                loser_id = None if battle.winner_id is None else (
                     match.opponent(int(user_id))
                     if battle.winner_id == int(user_id)
                     else int(user_id)
@@ -186,8 +186,10 @@ class PvpRuntime:
         return match
 
     def _result_text(self, match: PvpMatch) -> str:
+        if match.winner_id is None and match.loser_id is None:
+            return "⏱ PvP завершён без победителя: одновременное поражение обеих команд или отмена расстановки."
         if match.winner_id is None:
-            return "⏱ PvP отменён: время расстановки истекло. Победителя нет."
+            return "⏱ PvP завершён без победителя."
         return f"🏆 PvP завершён! Победитель: игрок {match.winner_id}."
 
     async def _on_timeout(self, match: PvpMatch, kind: str) -> None:
