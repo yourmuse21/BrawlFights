@@ -465,6 +465,14 @@ class FinalSkinBatchTests(unittest.TestCase):
         )
         self.assertIs(battle.get_unit_at(actor.position), actor)
 
+    def test_roller_sky_damages_enemy_on_movement_path(self):
+        _, _, _, enemies, _, executor = self.make_battle(
+            "Скай", "Роликовая Скай", (1, 7)
+        )
+        executor.execute(ActionCommand(1, "attack", enemies[0].unit_id))
+        self.assertEqual(enemies[0].current_health, 472)
+        self.assertEqual(enemies[1].current_health, 486)
+
     def test_logmas_spike_defense_heals_selected_and_same_row_allies(self):
         _, actor, ally, _, _, executor = self.make_battle(
             "Спайк", "Бревновогодний Спайк", (1,)
