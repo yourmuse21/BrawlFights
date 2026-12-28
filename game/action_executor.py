@@ -69,7 +69,6 @@ class ActionExecutor:
     ):
         self.battle = battle
         self.turn_manager = turn_manager
-        self.battle._turn_manager = turn_manager
         self.ability_handlers: dict[str, AbilityHandler] = {}
         self.defensive_handlers: dict[str, AbilityHandler] = {}
 
