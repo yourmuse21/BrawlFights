@@ -130,6 +130,15 @@ class ActionExecutor:
                 pending_skin_damage = self.battle.apply_damage(
                     unit.unit_id, pending_skin_strike.power
                 )
+            if not unit.is_alive:
+                self.turn_manager.advance_if_phase_complete()
+                return self._result(
+                    unit_id=unit.unit_id,
+                    kind=action.kind,
+                    damage=pending_skin_damage,
+                    affected_target_ids=(unit.unit_id,) if pending_skin_damage else (),
+                    skipped=True,
+                )
 
         # Фрэнк не может выполнять другие действия,
         # пока заряжается его суперспособность.
