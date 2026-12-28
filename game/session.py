@@ -812,6 +812,23 @@ class BattleSessions:
 
             enemy = pending[0]
 
+            # Отложенный удар Секретного Агента Вольта срабатывает в начале
+            # следующего хода цели, в том числе перед зарядкой/особой способностью.
+            pending_skin_damage = 0
+            pending_skin_strike = enemy.effects.pop("volt_delayed_strike", None)
+            if pending_skin_strike is not None:
+                source = b.get_unit(pending_skin_strike.source_id)
+                if source is not None and source.is_alive:
+                    pending_skin_damage = b.apply_attack_damage(
+                        source.unit_id, enemy.unit_id, pending_skin_strike.power
+                    )
+                else:
+                    pending_skin_damage = b.apply_damage(
+                        enemy.unit_id, pending_skin_strike.power
+                    )
+                if not enemy.is_alive:
+                    continue
+
             # Заряжаемая способность босса/Кайдзю автоматически занимает
             # следующий собственный ход. Оглушение ставит зарядку на паузу.
             active_charge = next((event for event in b.delayed_events
@@ -836,7 +853,7 @@ class BattleSessions:
                         "robot_shooter2_charge": "прицельной атаки",
                     }.get(active_charge.get("kind"), "атаки"),
                     "charge_total": active_charge.get("total_rounds", 2),
-                    "damage": 0, "affected_target_ids": [], "skipped": stunned,
+                    "damage": pending_skin_damage, "affected_target_ids": [enemy.unit_id] if pending_skin_damage else [], "skipped": stunned,
                     "shield_applied": False,
                 }
                 continue
@@ -849,7 +866,7 @@ class BattleSessions:
                     b.tick_effects(enemy.unit_id)
                 s.last_action = {
                     "unit_id": enemy.unit_id, "kind": "wait",
-                    "target_id": None, "damage": 0, "affected_target_ids": [],
+                    "target_id": None, "damage": pending_skin_damage, "affected_target_ids": [enemy.unit_id] if pending_skin_damage else [],
                     "skipped": True, "shield_applied": False,
                 }
                 continue
@@ -885,8 +902,8 @@ class BattleSessions:
                 t.complete_action(enemy.unit_id)
                 s.last_action = {
                     "unit_id": enemy.unit_id, "kind": "wait",
-                    "target_id": None, "damage": 0,
-                    "affected_target_ids": [], "skipped": True,
+                    "target_id": None, "damage": pending_skin_damage,
+                    "affected_target_ids": [enemy.unit_id] if pending_skin_damage else [], "skipped": True,
                     "shield_applied": False,
                 }
                 continue
@@ -927,7 +944,7 @@ class BattleSessions:
                 s.last_action = {
                     "unit_id": enemy.unit_id, "kind": "defend",
                     "target_id": protected_ids[0] if len(protected_ids) == 1 else None,
-                    "damage": 0, "affected_target_ids": protected_ids,
+                    "damage": pending_skin_damage, "affected_target_ids": protected_ids + ([enemy.unit_id] if pending_skin_damage else []),
                     "skipped": False, "shield_applied": bool(protected_ids),
                 }
                 continue
@@ -938,12 +955,22 @@ class BattleSessions:
                 "pie_self_heal", "pie_ally_heal", "past_robot_interference",
             }:
                 s.last_action = self._start_enemy_special(s, enemy, action)
+                if pending_skin_damage:
+                    s.last_action["damage"] = s.last_action.get("damage", 0) + pending_skin_damage
+                    s.last_action["affected_target_ids"] = list(dict.fromkeys(
+                        s.last_action.get("affected_target_ids", []) + [enemy.unit_id]
+                    ))
                 t.complete_action(enemy.unit_id)
                 if enemy.is_alive and not b.is_finished:
                     b.tick_effects(enemy.unit_id)
                 continue
 
             result = s.executor.execute_ai_action(action)
+            if pending_skin_damage:
+                result.damage += pending_skin_damage
+                result.affected_target_ids = tuple(dict.fromkeys(
+                    result.affected_target_ids + (enemy.unit_id,)
+                ))
             self._remember_action(s, result)
 
         # Если все противники были заняты завершившимися зарядками,
