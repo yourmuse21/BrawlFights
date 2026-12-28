@@ -236,7 +236,11 @@ def advance_delayed_events(battle, basic_only=False, side=None):
     for event in battle.delayed_events:
         is_basic = event.get("kind", "").endswith("_basic_charge") or event.get("kind") in {"frank_holiday_basic_charge", "snowman_tick_basic_charge"}
 
-        if side is not None and event.get("side", "player") != side:
+        event_source = battle.get_unit(event.get("source_id"))
+        event_side = event.get("side") or (
+            event_source.side if event_source is not None else "player"
+        )
+        if side is not None and event_side != side:
             remaining.append(event)
             continue
 
@@ -252,7 +256,9 @@ def advance_delayed_events(battle, basic_only=False, side=None):
             continue
 
         source = battle.get_unit(event.get("source_id"))
-        event_side = event.get("side", "player")
+        event_side = event.get("side") or (
+            source.side if source is not None else "player"
+        )
         enemy_side = "enemy" if event_side == "player" else "player"
 
         # Заряжаемые атаки прерываются, если их владелец побеждён.
