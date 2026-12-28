@@ -1220,7 +1220,8 @@ def _info_text(s, unit):
                 detail = f"+{effect.power}% входящего урона"
             else:
                 detail = f"сила {effect.power}"
-            status_label = format_effect_status(effect)
+            stun_remaining = effect.duration - 1 if effect.name == "stun" and unit.side == s.turns.current_side else None
+            status_label = format_effect_status(effect, duration_override=stun_remaining)
             if status_label:
                 lines.append(f"• {status_label}")
             else:
