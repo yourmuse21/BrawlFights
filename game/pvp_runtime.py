@@ -32,6 +32,10 @@ class PvpRuntime:
         user_id = int(user_id)
         if not fighters or len(fighters) > 3:
             raise ValueError("Для PvP нужна команда из 1–3 бойцов.")
+        # Check before replacing the queued team's snapshot. A repeated
+        # button press must not erase the first request's team data.
+        if user_id in self.teams or self.manager.get_match(user_id) is not None or user_id in self.manager.waiting:
+            raise ValueError("Ты уже ищешь соперника или находишься в PvP-матче.")
         # Copy DB rows to ordinary dictionaries before retaining them.
         self.teams[user_id] = [dict(row) for row in fighters]
         try:
