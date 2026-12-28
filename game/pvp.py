@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import time
+import random
 from collections import deque
 from dataclasses import dataclass, field
 from typing import Awaitable, Callable
@@ -101,7 +102,7 @@ class PvpManager:
             match.ready.add(int(user_id))
             if len(match.ready) == 2:
                 match.phase = "battle"
-                match.current_player_id = match.player_ids[0]
+                match.current_player_id = random.choice(match.player_ids)
                 self._arm_timer(match, TURN_SECONDS, "turn")
                 return True, True
             return True, False
@@ -133,11 +134,40 @@ class PvpManager:
         match.deadline = time.monotonic() + seconds
         match.timer_task = asyncio.create_task(self._timer(match, seconds, kind))
 
+    async def forfeit(self, user_id: int) -> PvpMatch:
+        """Завершает найденный матч поражением отказавшегося игрока."""
+        match = self.get_match(user_id)
+        if match is None:
+            raise ValueError("Активный PvP-матч не найден.")
+        opponent = match.opponent(int(user_id))
+        await self.finish_match(match, opponent, int(user_id))
+        return match
+
     async def _timer(self, match: PvpMatch, seconds: int, kind: str) -> None:
         try:
             await asyncio.sleep(seconds)
-            if self._on_timeout is not None:
-                await self._on_timeout(match, kind)
+            async with match.lock:
+                if match.phase == "finished":
+                    return
+                if kind == "placement" and match.phase == "placement":
+                    match.phase = "finished"
+                    match.winner_id = None
+                    match.loser_id = None
+                elif kind == "turn" and match.phase == "battle":
+                    loser = match.current_player_id
+                    if loser not in match.player_ids:
+                        return
+                    match.phase = "finished"
+                    match.loser_id = loser
+                    match.winner_id = match.opponent(loser)
+                else:
+                    return
+                if self._on_timeout is not None:
+                    await self._on_timeout(match, kind)
+                async with self._queue_lock:
+                    for uid in match.player_ids:
+                        self.user_to_match.pop(uid, None)
+                    self.matches.pop(match.match_id, None)
         except asyncio.CancelledError:
             return
 
