@@ -827,6 +827,14 @@ class BattleSessions:
                         enemy.unit_id, pending_skin_strike.power
                     )
                 if not enemy.is_alive:
+                    s.last_action = {
+                        "unit_id": pending_skin_strike.source_id or enemy.unit_id,
+                        "kind": "attack", "target_id": enemy.unit_id,
+                        "damage": pending_skin_damage,
+                        "affected_target_ids": [enemy.unit_id] if pending_skin_damage else [],
+                        "skipped": False, "shield_applied": False,
+                        "description": "Отложенный удар Секретного Агента Вольта",
+                    }
                     continue
 
             # Заряжаемая способность босса/Кайдзю автоматически занимает
