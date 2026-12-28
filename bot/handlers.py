@@ -51,7 +51,7 @@ async def give_currency_command(message: Message, db_pool):
 @router.message(Command("givefighters"))
 async def give_test_fighters_command(message: Message, db_pool):
     """Выдаёт десять новых бойцов только владельцу тестового аккаунта."""
-    if message.from_user.id != _TEST_ADMIN_ID:
+    if message.from_user.id not in _TEST_ADMIN_IDS:
         return await message.answer("Эта команда недоступна.")
 
     fighter_names = (
@@ -85,7 +85,7 @@ async def give_test_fighters_command(message: Message, db_pool):
 
 @router.message(Command("sandbox"))
 async def sandbox_command(message: Message, db_pool):
-    if message.from_user.id != _TEST_ADMIN_ID:
+    if message.from_user.id not in _TEST_ADMIN_IDS:
         return await message.answer("Эта команда недоступна.")
     active = await _get_or_restore_session(message.from_user.id, db_pool)
     if active is not None and getattr(active, "mode", "campaign") != "sandbox":
@@ -154,7 +154,7 @@ async def sandbox_select_cell(c: CallbackQuery, db_pool):
 
 @router.callback_query(F.data.startswith("sandbox:side:"))
 async def sandbox_choose_side(c: CallbackQuery):
-    if c.from_user.id != _TEST_ADMIN_ID:
+    if c.from_user.id not in _TEST_ADMIN_IDS:
         return await c.answer("Эта команда недоступна.", show_alert=True)
     setup = _SANDBOX_SETUPS.get(c.from_user.id)
     side = c.data.rsplit(":", 1)[1]
@@ -175,7 +175,7 @@ async def sandbox_choose_side(c: CallbackQuery):
 
 @router.callback_query(F.data.startswith("sandbox:add:"))
 async def sandbox_add_unit(c: CallbackQuery, db_pool):
-    if c.from_user.id != _TEST_ADMIN_ID:
+    if c.from_user.id not in _TEST_ADMIN_IDS:
         return await c.answer("Эта команда недоступна.", show_alert=True)
     s = sessions.get(c.from_user.id)
     setup = _SANDBOX_SETUPS.get(c.from_user.id)
@@ -232,7 +232,7 @@ async def sandbox_add_unit(c: CallbackQuery, db_pool):
 
 @router.callback_query(F.data.startswith("sandbox:skin:"))
 async def sandbox_add_with_skin(c: CallbackQuery, db_pool):
-    if c.from_user.id != _TEST_ADMIN_ID:
+    if c.from_user.id not in _TEST_ADMIN_IDS:
         return await c.answer("Эта команда недоступна.", show_alert=True)
     s = sessions.get(c.from_user.id)
     setup = _SANDBOX_SETUPS.get(c.from_user.id)
@@ -257,7 +257,7 @@ async def sandbox_add_with_skin(c: CallbackQuery, db_pool):
 
 @router.callback_query(F.data.startswith("sandbox:unit:"))
 async def sandbox_unit_menu(c: CallbackQuery):
-    if c.from_user.id != _TEST_ADMIN_ID:
+    if c.from_user.id not in _TEST_ADMIN_IDS:
         return await c.answer("Эта команда недоступна.", show_alert=True)
     s = sessions.get(c.from_user.id)
     if s is None or s.mode != "sandbox":
@@ -287,7 +287,7 @@ async def sandbox_unit_menu(c: CallbackQuery):
 
 @router.callback_query(F.data.startswith("sandbox:skinmenu:"))
 async def sandbox_skin_menu(c: CallbackQuery, db_pool):
-    if c.from_user.id != _TEST_ADMIN_ID:
+    if c.from_user.id not in _TEST_ADMIN_IDS:
         return await c.answer("Эта команда недоступна.", show_alert=True)
     s = sessions.get(c.from_user.id)
     setup = _SANDBOX_SETUPS.get(c.from_user.id)
@@ -319,7 +319,7 @@ async def sandbox_skin_menu(c: CallbackQuery, db_pool):
 
 @router.callback_query(F.data.startswith("sandbox:skinapply:"))
 async def sandbox_apply_skin(c: CallbackQuery, db_pool):
-    if c.from_user.id != _TEST_ADMIN_ID:
+    if c.from_user.id not in _TEST_ADMIN_IDS:
         return await c.answer("Эта команда недоступна.", show_alert=True)
     s = sessions.get(c.from_user.id)
     setup = _SANDBOX_SETUPS.get(c.from_user.id)
@@ -350,7 +350,7 @@ async def sandbox_apply_skin(c: CallbackQuery, db_pool):
 
 @router.callback_query(F.data.startswith("sandbox:move:"))
 async def sandbox_move_unit(c: CallbackQuery):
-    if c.from_user.id != _TEST_ADMIN_ID:
+    if c.from_user.id not in _TEST_ADMIN_IDS:
         return await c.answer("Эта команда недоступна.", show_alert=True)
     s, setup = sessions.get(c.from_user.id), _SANDBOX_SETUPS.get(c.from_user.id)
     try:
@@ -366,7 +366,7 @@ async def sandbox_move_unit(c: CallbackQuery):
 
 @router.callback_query(F.data.startswith("sandbox:remove:"))
 async def sandbox_remove_unit(c: CallbackQuery, db_pool):
-    if c.from_user.id != _TEST_ADMIN_ID:
+    if c.from_user.id not in _TEST_ADMIN_IDS:
         return await c.answer("Эта команда недоступна.", show_alert=True)
     s = sessions.get(c.from_user.id)
     try:
@@ -384,7 +384,7 @@ async def sandbox_remove_unit(c: CallbackQuery, db_pool):
 
 @router.callback_query(F.data == "sandbox:back")
 async def sandbox_back_to_board(c: CallbackQuery):
-    if c.from_user.id != _TEST_ADMIN_ID:
+    if c.from_user.id not in _TEST_ADMIN_IDS:
         return await c.answer("Эта команда недоступна.", show_alert=True)
     s, setup = sessions.get(c.from_user.id), _SANDBOX_SETUPS.get(c.from_user.id)
     if s is None or setup is None:
@@ -400,7 +400,7 @@ async def sandbox_back_to_board(c: CallbackQuery):
 
 @router.callback_query(F.data == "sandbox:chargeall")
 async def sandbox_recharge_all(c: CallbackQuery, db_pool):
-    if c.from_user.id != _TEST_ADMIN_ID:
+    if c.from_user.id not in _TEST_ADMIN_IDS:
         return await c.answer("Эта команда недоступна.", show_alert=True)
     s = sessions.get(c.from_user.id)
     if s is None or s.mode != "sandbox":
@@ -412,7 +412,7 @@ async def sandbox_recharge_all(c: CallbackQuery, db_pool):
 
 @router.callback_query(F.data == "sandbox:clear")
 async def sandbox_clear_field(c: CallbackQuery, db_pool):
-    if c.from_user.id != _TEST_ADMIN_ID:
+    if c.from_user.id not in _TEST_ADMIN_IDS:
         return await c.answer("Эта команда недоступна.", show_alert=True)
     s = sessions.get(c.from_user.id)
     if s is None or s.mode != "sandbox":
@@ -431,7 +431,7 @@ async def sandbox_clear_field(c: CallbackQuery, db_pool):
 
 @router.callback_query(F.data.startswith("sandbox:charge:"))
 async def sandbox_recharge_super(c: CallbackQuery, db_pool):
-    if c.from_user.id != _TEST_ADMIN_ID:
+    if c.from_user.id not in _TEST_ADMIN_IDS:
         return await c.answer("Эта команда недоступна.", show_alert=True)
     s = sessions.get(c.from_user.id)
     if s is None or getattr(s, "mode", "") != "sandbox":
@@ -450,7 +450,7 @@ async def sandbox_recharge_super(c: CallbackQuery, db_pool):
 
 @router.callback_query(F.data.startswith("sandbox:moths:"))
 async def sandbox_add_moths(c: CallbackQuery, db_pool):
-    if c.from_user.id != _TEST_ADMIN_ID:
+    if c.from_user.id not in _TEST_ADMIN_IDS:
         return await c.answer("Эта команда недоступна.", show_alert=True)
     s = sessions.get(c.from_user.id)
     if s is None or getattr(s, "mode", "") != "sandbox":
@@ -473,7 +473,7 @@ async def sandbox_add_moths(c: CallbackQuery, db_pool):
 @router.message(Command("testmax"))
 async def test_max_progress_command(message: Message, db_pool):
     """Выдаёт тестовый баланс и открывает кампанию только тестовому администратору."""
-    if message.from_user.id != _TEST_ADMIN_ID:
+    if message.from_user.id not in _TEST_ADMIN_IDS:
         return await message.answer("Эта команда недоступна.")
 
     user_id = message.from_user.id
