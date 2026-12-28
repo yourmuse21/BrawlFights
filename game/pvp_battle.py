@@ -194,6 +194,19 @@ class PvpBattle:
         self._after_action(previous_side)
         return result
 
+    def end_turn(self, user_id: int) -> None:
+        if self.finished:
+            raise ValueError("Матч уже завершён.")
+        side = self.side_for(user_id)
+        if self.turns.current_side != side:
+            raise ValueError("Сейчас ход соперника.")
+        previous_side = self.turns.current_side
+        self.turns.acted_unit_ids.update(
+            unit.unit_id for unit in self.turns.get_pending_units()
+        )
+        self.turns.advance_if_phase_complete()
+        self._after_action(previous_side)
+
     def use_defensive(self, user_id: int, unit_id: int, target_id: int | None = None):
         previous_side = self.turns.current_side
         if not self._assert_turn(user_id, unit_id):
