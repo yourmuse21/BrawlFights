@@ -504,9 +504,10 @@ def execute_skin_defense(battle, unit_id, target_id):
         line_row = get_row(target.position)
         affected = [target.unit_id]
         for ally in battle.get_alive_units(actor.side):
-            if ally.unit_id != target.unit_id and get_row(ally.position) == line_row:
+            if get_row(ally.position) == line_row:
                 healed += battle.heal(ally.unit_id, 12)
-                affected.append(ally.unit_id)
+                if ally.unit_id not in affected:
+                    affected.append(ally.unit_id)
         return ActionResult(
             unit_id=unit_id, kind="defensive", target_id=target.unit_id,
             damage=-healed, affected_target_ids=tuple(affected),
@@ -539,12 +540,9 @@ def execute_skin_defense(battle, unit_id, target_id):
 
     if skin == "Кофейный Вайт":
         target.effects["damage_boost"] = Effect("damage_boost", 1, 25, actor.unit_id)
-        battle_turns = getattr(battle, "_turn_manager", None)
-        if battle_turns is not None:
-            battle_turns.acted_unit_ids.discard(target.unit_id)
         return ActionResult(
             unit_id=unit_id, kind="defensive", target_id=target.unit_id,
-            affected_target_ids=(target.unit_id,),
+            affected_target_ids=(target.unit_id,), extra_action=True,
             description=f"Бодрящий аромат: {target.fighter_name} получил +25% урона и дополнительное действие",
         )
 
