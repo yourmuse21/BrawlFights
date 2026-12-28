@@ -24,6 +24,8 @@ class PvpRuntime:
         self.battles: dict[int, PvpBattle] = {}
         self.teams: dict[int, list[dict]] = {}
         self._match_locks: dict[int, asyncio.Lock] = {}
+        self.messages: dict[int, tuple[int, int]] = {}
+        self.bot: Any = None
         self.manager = PvpManager(on_timeout=self._on_timeout)
 
     async def enqueue(self, user_id: int, fighters: list[dict]) -> PvpQueueResult:
@@ -51,6 +53,23 @@ class PvpRuntime:
                     self.teams.pop(uid, None)
                 raise
         return PvpQueueResult(status, match)
+
+    def attach_message(self, user_id: int, chat_id: int, message_id: int, bot: Any) -> None:
+        self.bot = bot
+        self.messages[int(user_id)] = (int(chat_id), int(message_id))
+
+    async def notify(self, match: PvpMatch, text: str) -> None:
+        if self.bot is None:
+            return
+        for uid in match.player_ids:
+            target = self.messages.get(uid)
+            if target is None:
+                continue
+            try:
+                await self.bot.send_message(target[0], text)
+            except Exception:
+                # A closed chat must not interrupt the opponent's match result.
+                pass
 
     async def cancel_search(self, user_id: int) -> bool:
         removed = await self.manager.cancel_search(int(user_id))
@@ -113,6 +132,7 @@ class PvpRuntime:
             result = operation(battle)
             if battle.finished:
                 await self.manager.finish_match(match, battle.winner_id, user_id if battle.winner_id != user_id else match.opponent(user_id))
+                await self.notify(match, self._result_text(match))
                 self._cleanup(match)
                 return result, battle, "finished"
             side = battle.turns.current_side
@@ -132,12 +152,20 @@ class PvpRuntime:
         self._cleanup(match)
         return match
 
+    def _result_text(self, match: PvpMatch) -> str:
+        if match.winner_id is None:
+            return "⏱ PvP отменён: время расстановки истекло. Победителя нет."
+        return f"🏆 PvP завершён! Победитель: игрок {match.winner_id}."
+
     async def _on_timeout(self, match: PvpMatch, kind: str) -> None:
+        await self.notify(match, self._result_text(match))
         self._cleanup(match)
 
     def _cleanup(self, match: PvpMatch) -> None:
         self.battles.pop(match.match_id, None)
         self._match_locks.pop(match.match_id, None)
+        for uid in match.player_ids:
+            self.messages.pop(uid, None)
         for uid in match.player_ids:
             self.teams.pop(uid, None)
 
@@ -146,6 +174,7 @@ class PvpRuntime:
         self.battles.clear()
         self._match_locks.clear()
         self.teams.clear()
+        self.messages.clear()
 
 
 pvp_runtime = PvpRuntime()
