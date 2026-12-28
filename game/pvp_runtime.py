@@ -81,6 +81,10 @@ class PvpRuntime:
             self.teams.pop(int(user_id), None)
         return removed
 
+    def is_busy(self, user_id: int) -> bool:
+        user_id = int(user_id)
+        return user_id in self.teams or user_id in self.manager.waiting or self.manager.get_match(user_id) is not None
+
     def get(self, user_id: int) -> tuple[PvpMatch, PvpBattle] | None:
         match = self.manager.get_match(int(user_id))
         if match is None:
