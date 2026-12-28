@@ -2556,6 +2556,7 @@ async def battle_cancel_confirm(c: CallbackQuery, db_pool):
 
 
 @router.message(F.text=="Режимы")
+@router.message(F.text=="Закрыто")  # совместимость со старой клавиатурой Telegram
 async def modes_screen(message: Message, db_pool):
     player = await get_player(db_pool, message.from_user.id)
     unlocked = int(player["campaign_level"]) if player else 1
