@@ -2620,6 +2620,7 @@ def _pvp_battle_markup(battle, user_id):
         text=f"{_unit_button_emoji(u, battle.battle)} {u.fighter_name} · {u.current_health}/{u.max_health}",
         callback_data=f"pvp:act:{u.unit_id}",
     )] for u in pending]
+    rows.append([InlineKeyboardButton(text="⏭ Завершить ход", callback_data="pvp:endturn")])
     rows.append([InlineKeyboardButton(text="🚪 Сдаться", callback_data="pvp:forfeit")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
@@ -2957,6 +2958,18 @@ async def pvp_apply_action(c: CallbackQuery):
         # Match cleanup has already happened; report through the retained object
         # handled by the runtime's completion notification.
         pass
+
+
+@router.callback_query(F.data == "pvp:endturn")
+async def pvp_end_turn(c: CallbackQuery):
+    try:
+        result, battle, status = await pvp_runtime.end_turn(c.from_user.id)
+    except (ValueError, RuntimeError) as exc:
+        return await c.answer(str(exc), show_alert=True)
+    await c.answer("Ход завершён.")
+    current = pvp_runtime.get(c.from_user.id)
+    if current:
+        await _pvp_refresh_match(current[0], c.bot)
 
 
 @router.callback_query(F.data == "pvp:back")
