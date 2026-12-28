@@ -86,7 +86,7 @@ class BattleUnit:
                 raise ValueError("Некорректная область занимаемых клеток.")
 
         self.is_alive = self.current_health > 0
-        if self.side == "player":
+        if self.side in ("player", "enemy"):
             # Бубенцы Честера и облака Вайта — механики только базовых
             # бойцов. Скины не должны получать эти служебные эффекты:
             # они также отображаются в статусах/возле имени бойца.
