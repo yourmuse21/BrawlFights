@@ -146,7 +146,12 @@ class PvpBattle:
             side: [unit for unit in self.battle.get_alive_units(side) if not unit.is_summon]
             for side in ("player", "enemy")
         }
-        if not alive["player"] or not alive["enemy"]:
+        if not alive["player"] and not alive["enemy"]:
+            self.finished = True
+            self.winner_id = None
+            self.battle.is_finished = True
+            self.battle.winner = None
+        elif not alive["player"] or not alive["enemy"]:
             self.finished = True
             winner_side = "player" if alive["player"] else "enemy"
             self.winner_id = self.player_ids[0] if winner_side == "player" else self.player_ids[1]
