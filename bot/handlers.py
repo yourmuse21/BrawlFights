@@ -2776,7 +2776,9 @@ async def pvp_choose_action(c: CallbackQuery):
         return await c.answer("PvP-матч не найден.", show_alert=True)
     match, battle = current
     unit_id = int(c.data.rsplit(":", 1)[1])
-    if match.phase != "battle" or match.current_player_id != c.from_user.id or not battle.owns(c.from_user.id, unit_id):
+    pending_ids = {u.unit_id for u in battle.turns.get_pending_units()}
+    if (match.phase != "battle" or match.current_player_id != c.from_user.id
+            or not battle.owns(c.from_user.id, unit_id) or unit_id not in pending_ids):
         return await c.answer("Сейчас этот боец не может действовать.", show_alert=True)
     unit = battle.battle.get_unit(unit_id)
     allies = battle.visible_units(c.from_user.id)
