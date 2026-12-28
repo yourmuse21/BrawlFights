@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - "fix/**"
+      - "dev/**"
 
 permissions:
   contents: read
