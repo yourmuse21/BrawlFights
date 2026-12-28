@@ -2601,7 +2601,13 @@ def _pvp_placement_markup(battle, user_id, selected_id=None):
 
 
 def _pvp_battle_text(battle, user_id):
-    lines = ["⚔️ <b>PvP · БОЙ</b>", "", format_battle_board(battle.battle), ""]
+    side = battle.side_for(user_id)
+    super_charge = battle.battle.get_team_super_charge(side)
+    lines = [
+        "⚔️ <b>PvP · БОЙ</b>", "",
+        f"⭐ Заряд супера команды: {super_charge}%",
+        "", format_battle_board(battle.battle), "",
+    ]
     current = battle.player_ids[0] if battle.turns.current_side == "player" else battle.player_ids[1]
     lines.append("🟢 Твой ход." if current == user_id else "⌛ Ход соперника.")
     lines.append("Выбирай бойца, который ещё не действовал.")
