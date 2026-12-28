@@ -24,6 +24,7 @@ class PvpRuntime:
         self.battles: dict[int, PvpBattle] = {}
         self.teams: dict[int, list[dict]] = {}
         self._match_locks: dict[int, asyncio.Lock] = {}
+        self._queue_lock = asyncio.Lock()
         self.messages: dict[int, tuple[int, int]] = {}
         self.bot: Any = None
         self.manager = PvpManager(on_timeout=self._on_timeout)
@@ -32,31 +33,30 @@ class PvpRuntime:
         user_id = int(user_id)
         if not fighters or len(fighters) > 3:
             raise ValueError("Для PvP нужна команда из 1–3 бойцов.")
-        # Check before replacing the queued team's snapshot. A repeated
-        # button press must not erase the first request's team data.
-        if user_id in self.teams or self.manager.get_match(user_id) is not None or user_id in self.manager.waiting:
-            raise ValueError("Ты уже ищешь соперника или находишься в PvP-матче.")
-        # Copy DB rows to ordinary dictionaries before retaining them.
-        self.teams[user_id] = [dict(row) for row in fighters]
-        try:
-            status, match = await self.manager.enqueue(user_id)
-        except Exception:
-            self.teams.pop(user_id, None)
-            raise
-        if status == "matched" and match is not None:
+        async with self._queue_lock:
+            # Protect the team snapshot and queue operation as one transaction;
+            # concurrent taps from the same user must not erase a queued team.
+            if user_id in self.teams or self.manager.get_match(user_id) is not None or user_id in self.manager.waiting:
+                raise ValueError("Ты уже ищешь соперника или находишься в PvP-матче.")
+            self.teams[user_id] = [dict(row) for row in fighters]
             try:
-                teams = {uid: self.teams[uid] for uid in match.player_ids}
-                self.battles[match.match_id] = PvpBattle.create(
-                    match.match_id, match.player_ids, teams
-                )
-                self._match_locks[match.match_id] = asyncio.Lock()
+                status, match = await self.manager.enqueue(user_id)
             except Exception:
-                # Never leave either player trapped in a half-created match.
-                await self.manager.finish_match(match, None, None)
-                for uid in match.player_ids:
-                    self.teams.pop(uid, None)
+                self.teams.pop(user_id, None)
                 raise
-        return PvpQueueResult(status, match)
+            if status == "matched" and match is not None:
+                try:
+                    teams = {uid: self.teams[uid] for uid in match.player_ids}
+                    self.battles[match.match_id] = PvpBattle.create(
+                        match.match_id, match.player_ids, teams
+                    )
+                    self._match_locks[match.match_id] = asyncio.Lock()
+                except Exception:
+                    await self.manager.finish_match(match, None, None)
+                    for uid in match.player_ids:
+                        self.teams.pop(uid, None)
+                    raise
+            return PvpQueueResult(status, match)
 
     def attach_message(self, user_id: int, chat_id: int, message_id: int, bot: Any) -> None:
         self.bot = bot
@@ -76,11 +76,13 @@ class PvpRuntime:
                 pass
 
     async def cancel_search(self, user_id: int) -> bool:
-        removed = await self.manager.cancel_search(int(user_id))
-        if removed:
-            self.teams.pop(int(user_id), None)
-            self.messages.pop(int(user_id), None)
-        return removed
+        user_id = int(user_id)
+        async with self._queue_lock:
+            removed = await self.manager.cancel_search(user_id)
+            if removed:
+                self.teams.pop(user_id, None)
+                self.messages.pop(user_id, None)
+            return removed
 
     def is_busy(self, user_id: int) -> bool:
         user_id = int(user_id)
