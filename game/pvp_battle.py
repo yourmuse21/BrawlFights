@@ -140,7 +140,12 @@ class PvpBattle:
                 self._begin_side(self.turns.current_side)
 
     def _check_winner(self) -> None:
-        alive = {side: self.battle.get_alive_units(side) for side in ("player", "enemy")}
+        # Summons are temporary battlefield objects, not a player's roster.
+        # A side is defeated when none of its actual fighters remain alive.
+        alive = {
+            side: [unit for unit in self.battle.get_alive_units(side) if not unit.is_summon]
+            for side in ("player", "enemy")
+        }
         if not alive["player"] or not alive["enemy"]:
             self.finished = True
             winner_side = "player" if alive["player"] else "enemy"
