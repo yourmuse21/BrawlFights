@@ -114,6 +114,14 @@ class PvpBattle:
             return True
         return False
 
+    def start_battle(self, first_player_id: int) -> None:
+        """Starts the shared turn engine after both private placements are confirmed."""
+        if len(self.placement_ready) != 2:
+            raise ValueError("Оба игрока должны подтвердить расстановку.")
+        self.turns.current_side = self.side_for(first_player_id)
+        self.turns.acted_unit_ids.clear()
+        self._begin_side(self.turns.current_side)
+
     def _begin_side(self, side: str) -> None:
         resolved = advance_delayed_events(self.battle, side=side)
         for event in resolved:
