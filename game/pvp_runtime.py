@@ -187,7 +187,9 @@ class PvpRuntime:
 
     def _result_text(self, match: PvpMatch) -> str:
         if match.winner_id is None and match.loser_id is None:
-            return "⏱ PvP завершён без победителя: одновременное поражение обеих команд или отмена расстановки."
+            if len(match.ready) < 2:
+                return "⏱ PvP отменён: время расстановки истекло. Победителя нет."
+            return "🤝 PvP завершён вничью: обе команды выбыли одновременно."
         if match.winner_id is None:
             return "⏱ PvP завершён без победителя."
         return f"🏆 PvP завершён! Победитель: игрок {match.winner_id}."
