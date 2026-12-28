@@ -90,6 +90,30 @@ class PvpManagerTests(unittest.IsolatedAsyncioTestCase):
         finally:
             pvp_module.PLACEMENT_SECONDS, pvp_module.TURN_SECONDS = old_place, old_turn
 
+
+    async def test_timeout_callback_can_safely_reenter_manager(self):
+        old = pvp_module.PLACEMENT_SECONDS
+        pvp_module.PLACEMENT_SECONDS = 0.01
+        callback_calls = []
+        manager = None
+
+        async def on_timeout(match, kind):
+            callback_calls.append((match.match_id, kind))
+            await manager.finish_match(match, None, None)
+
+        try:
+            manager = PvpManager(on_timeout=on_timeout)
+            await manager.enqueue(61)
+            _, match = await manager.enqueue(62)
+            await asyncio.sleep(0.05)
+            self.assertEqual(callback_calls, [(match.match_id, "placement")])
+            self.assertIsNone(manager.get_match(61))
+            self.assertIsNone(manager.get_match(62))
+        finally:
+            pvp_module.PLACEMENT_SECONDS = old
+            if manager is not None:
+                await manager.shutdown()
+
     async def test_forfeit_finishes_match_and_releases_both_players(self):
         manager = PvpManager()
         await manager.enqueue(51)
