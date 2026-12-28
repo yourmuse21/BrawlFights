@@ -46,6 +46,25 @@ class PvpManagerTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn(match.current_player_id, match.player_ids)
         await manager.shutdown()
 
+    async def test_action_and_turn_timer_advance_atomically(self):
+        manager = PvpManager()
+        await manager.enqueue(51)
+        _, match = await manager.enqueue(52)
+        await manager.confirm_placement(51)
+        await manager.confirm_placement(52)
+        acting = match.current_player_id
+        opponent = match.opponent(acting)
+
+        def action():
+            return "ok", opponent, False, None, None
+
+        result, finished = await manager.run_turn_action(match, acting, action)
+        self.assertEqual(result, "ok")
+        self.assertFalse(finished)
+        self.assertEqual(match.current_player_id, opponent)
+        self.assertEqual(match.phase, "battle")
+        await manager.shutdown()
+
     async def test_duplicate_queue_entry_is_rejected(self):
         manager = PvpManager()
         await manager.enqueue(1)
