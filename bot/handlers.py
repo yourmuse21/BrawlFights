@@ -8,7 +8,7 @@ import re
 from database.queries import (register_player,get_player,get_tutorial_progress,set_tutorial_step,
     complete_tutorial,get_owned_fighters,get_campaign_progress,complete_campaign_level,
     purchase_fighter,InsufficientFundsError,get_team,set_team_slot,clear_team_slot,get_equipment,equip_item,upgrade_equipment,record_campaign_win,get_daily_stats,get_pending_campaign_starr_drops,get_pending_daily_starr_drops,open_campaign_starr_drop,get_team_battle_stats,get_skin_catalog,get_fighter_skin_options,purchase_skin,set_active_skin,save_active_battle,load_active_battle,delete_active_battle,get_inventory,reset_player_progress,grant_lucky_starr_drop,add_currency,get_shop_fighters,exchange_currency,purchase_starr_drop,grant_fighter)
-from interface.keyboards import main_menu,tutorial_keyboard,campaign_keyboard,targets_keyboard,shop_keyboard
+from interface.keyboards import main_menu,tutorial_keyboard,campaign_keyboard,targets_keyboard,shop_keyboard,modes_keyboard
 from game.session import sessions
 from game.battle_view import format_battle_board, format_unit_state
 from game.targeting import get_available_targets
@@ -2550,9 +2550,31 @@ async def battle_cancel_confirm(c: CallbackQuery, db_pool):
     await c.message.answer("Главное меню:", reply_markup=main_menu())
 
 
-@router.message(F.text=="Закрыто")
-async def pvp_locked(message:Message):
-    await message.answer("PvP пока закрыто. Этот режим появится в будущей версии.")
+@router.message(F.text=="Режимы")
+async def modes_screen(message: Message, db_pool):
+    player = await get_player(db_pool, message.from_user.id)
+    unlocked = int(player["campaign_level"]) if player else 1
+    await message.answer(
+        "🎮 <b>РЕЖИМЫ</b>\\n\\nВыбери режим игры:",
+        reply_markup=modes_keyboard(unlocked),
+        parse_mode="HTML",
+    )
+
+
+@router.callback_query(F.data == "pvp:search")
+async def pvp_search_not_ready(c: CallbackQuery, db_pool):
+    # Не ставим игрока в очередь, пока PvP-бой не подключён к общему
+    # движку действий: иначе соперники попадут в матч, из которого нельзя играть.
+    active_session = await _get_or_restore_session(c.from_user.id, db_pool)
+    if active_session is not None:
+        return await c.answer("Сначала заверши или отмени текущий бой.", show_alert=True)
+    fighters = list(await get_team_battle_stats(db_pool, c.from_user.id))
+    if not fighters:
+        return await c.answer("Сначала собери команду из бойцов.", show_alert=True)
+    await c.answer(
+        "PvP находится в разработке: поиск соперника пока не запускается.",
+        show_alert=True,
+    )
 
 
 @router.message(F.text=="Команда")
