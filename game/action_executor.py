@@ -132,13 +132,16 @@ class ActionExecutor:
                 )
             if not unit.is_alive:
                 self.turn_manager.advance_if_phase_complete()
-                return self._result(
+                stopped = self._result(
                     unit_id=unit.unit_id,
                     kind=action.kind,
                     damage=pending_skin_damage,
                     affected_target_ids=(unit.unit_id,) if pending_skin_damage else (),
                     skipped=True,
                 )
+                stopped.battle_finished = self.battle.is_finished
+                stopped.winner = self.battle.winner
+                return stopped
 
         # Фрэнк не может выполнять другие действия,
         # пока заряжается его суперспособность.
