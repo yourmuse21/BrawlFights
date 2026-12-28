@@ -117,6 +117,8 @@ class PvpRuntime:
             # so do not use that value as the per-player acceptance result.
             battle.confirm_placement(user_id)
             accepted, started = await self.manager.confirm_placement(user_id)
+            if not accepted:
+                raise ValueError("Расстановка уже завершена или время вышло.")
             if started:
                 battle.start_battle(int(match.current_player_id))
             return accepted, started, match
