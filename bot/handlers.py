@@ -2823,6 +2823,19 @@ async def pvp_attack_menu(c: CallbackQuery):
         return await c.answer("PvP-матч не найден.", show_alert=True)
     match, battle = current
     unit = battle.battle.get_unit(unit_id)
+    if unit is not None and unit.fighter_name == "Наджия":
+        targets = get_available_targets(battle.battle, unit, attack_type="piercing")
+        rows = [[InlineKeyboardButton(
+            text=f"{u.fighter_name} · {u.current_health}/{u.max_health} HP",
+            callback_data=f"pvp:nadjiya:vase:{unit_id}:{u.unit_id}",
+        )] for u in targets]
+        rows.append([InlineKeyboardButton(text="↩️ Назад", callback_data=f"pvp:act:{unit_id}")])
+        await c.answer()
+        target = pvp_runtime.messages.get(c.from_user.id)
+        if target:
+            await c.bot.edit_message_text("Выбери противника для вазы:", chat_id=target[0], message_id=target[1],
+                                          reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
+        return
     if unit is not None and battle.attack_type_for(unit) == "all":
         try:
             result, shared, status = await pvp_runtime.act(c.from_user.id, unit_id, None)
@@ -2834,6 +2847,74 @@ async def pvp_attack_menu(c: CallbackQuery):
             await _pvp_refresh_match(current[0], c.bot)
         return
     await _pvp_target_menu(c, unit_id, "attack")
+
+
+@router.callback_query(F.data.startswith("pvp:nadjiya:vase:"))
+async def pvp_nadjiya_vase(c: CallbackQuery):
+    current = pvp_runtime.get(c.from_user.id)
+    if current is None:
+        return await c.answer("PvP-матч не найден.", show_alert=True)
+    match, battle = current
+    _, _, _, unit_id, vase_id = c.data.split(":")
+    unit_id, vase_id = int(unit_id), int(vase_id)
+    actor = battle.battle.get_unit(unit_id)
+    vase = battle.battle.get_unit(vase_id)
+    if actor is None or vase is None or not vase.is_alive or vase.side == actor.side:
+        return await c.answer("Цель больше недоступна.", show_alert=True)
+    vase_row, vase_col = divmod(vase.position - 1, 5)
+    direction = -1 if actor.side == "player" else 1
+    snake_targets = [
+        u for u in get_available_targets(battle.battle, actor, attack_type="piercing")
+        if not (
+            (u.position - 1) % 5 == vase_col
+            and ((u.position - 1) // 5 - vase_row) * direction >= 0
+        )
+    ]
+    rows = [[InlineKeyboardButton(
+        text=f"{u.fighter_name} · {u.current_health}/{u.max_health} HP",
+        callback_data=f"pvp:nadjiya:snake:{unit_id}:{vase_id}:{u.unit_id}",
+    )] for u in snake_targets]
+    rows.append([InlineKeyboardButton(text="Только ваза", callback_data=f"pvp:nadjiya:snake:{unit_id}:{vase_id}:0")])
+    if battle.battle.get_team_super_charge(actor.side) >= 100 and "silence" not in actor.effects:
+        rows.append([InlineKeyboardButton(text="Супер вместо змеи", callback_data=f"pvp:nadjiya:super:{unit_id}:{vase_id}")])
+    rows.append([InlineKeyboardButton(text="↩️ Назад", callback_data=f"pvp:attack:{unit_id}")])
+    await c.answer()
+    target = pvp_runtime.messages.get(c.from_user.id)
+    if target:
+        await c.bot.edit_message_text("Ваза выбрана. Выбери змею или примени супер:", chat_id=target[0], message_id=target[1],
+                                      reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
+
+
+@router.callback_query(F.data.startswith("pvp:nadjiya:snake:"))
+async def pvp_nadjiya_snake(c: CallbackQuery):
+    try:
+        _, _, _, unit_id, vase_id, snake_id = c.data.split(":")
+        result, battle, status = await pvp_runtime.act(
+            c.from_user.id, int(unit_id), int(vase_id),
+            secondary_target_id=int(snake_id) or None,
+        )
+    except (ValueError, RuntimeError) as exc:
+        return await c.answer(str(exc), show_alert=True)
+    await c.answer("Ваза и змея применены!" if int(snake_id) else "Ваза применена!")
+    current = pvp_runtime.get(c.from_user.id)
+    if current:
+        await _pvp_refresh_match(current[0], c.bot)
+
+
+@router.callback_query(F.data.startswith("pvp:nadjiya:super:"))
+async def pvp_nadjiya_super(c: CallbackQuery):
+    try:
+        _, _, _, unit_id, vase_id = c.data.split(":")
+        result, battle, status = await pvp_runtime.act(
+            c.from_user.id, int(unit_id), int(vase_id),
+            followup_super_target_id=0,
+        )
+    except (ValueError, RuntimeError) as exc:
+        return await c.answer(str(exc), show_alert=True)
+    await c.answer("Ваза брошена, супер Наджии применён!")
+    current = pvp_runtime.get(c.from_user.id)
+    if current:
+        await _pvp_refresh_match(current[0], c.bot)
 
 
 @router.callback_query(F.data.startswith("pvp:defend:"))
