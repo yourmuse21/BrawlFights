@@ -135,6 +135,9 @@ class PvpRuntime:
     async def defend(self, user_id: int, unit_id: int, target_id: int | None):
         return await self._execute(user_id, lambda battle: battle.use_defensive(user_id, unit_id, target_id))
 
+    async def end_turn(self, user_id: int):
+        return await self._execute(user_id, lambda battle: battle.end_turn(user_id))
+
     async def super(self, user_id: int, unit_id: int, target_id: int | None):
         return await self._execute(user_id, lambda battle: battle.use_super(user_id, unit_id, target_id))
 
