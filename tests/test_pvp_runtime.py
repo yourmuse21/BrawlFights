@@ -71,6 +71,19 @@ class PvpRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(match.current_player_id, opponent_id)
         self.assertEqual(status, "opponent")
 
+    async def test_player_can_end_phase_when_remaining_fighters_cannot_act(self):
+        self.runtime = PvpRuntime()
+        two = team("Шелли") + team("Поко")
+        await self.runtime.enqueue(41, two)
+        match = (await self.runtime.enqueue(42, two)).match
+        await self.runtime.confirm_placement(41)
+        await self.runtime.confirm_placement(42)
+        acting = match.current_player_id
+        opponent = match.opponent(acting)
+        result, battle, status = await self.runtime.end_turn(acting)
+        self.assertEqual(match.current_player_id, opponent)
+        self.assertEqual(status, "opponent")
+
     async def test_simultaneous_matches_are_isolated(self):
         self.runtime = PvpRuntime()
         await self.runtime.enqueue(1, team("Шелли"))
