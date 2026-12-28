@@ -402,7 +402,7 @@ def execute_skin_defense(battle, unit_id, target_id):
     if actor is None or not actor.is_alive:
         raise ValueError("Боец не найден.")
     skin = actor.skin_name
-    known = {"Праздничный Фрэнк", "Сантамайк", "Снеговик Тик", "Пляжный Байрон", "Бандит Лу", "Хладнокровная Наджия"}
+    known = {"Праздничный Фрэнк", "Сантамайк", "Снеговик Тик", "Пляжный Байрон", "Бандит Лу", "Хладнокровная Наджия", "Бревновогодний Спайк", "Секретный Агент Вольт", "Темный Честер", "Кофейный Вайт", "Пингвиненок Айси", "Роликовая Скай"}
     if skin not in known:
         return None
     target = battle.get_unit(target_id) if target_id is not None else None
