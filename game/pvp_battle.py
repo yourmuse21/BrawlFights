@@ -166,7 +166,9 @@ class PvpBattle:
         if unit.fighter_name == "Вайт":
             return "all"
         if unit.fighter_name in {"Динамайк", "Тик"}:
-            return "thrower"
+            return "direct"
+        if unit.fighter_name == "Поко":
+            return "column"
         if unit.fighter_name == "Наджия":
             return "piercing"
         if unit.fighter_name == "Вольт":
