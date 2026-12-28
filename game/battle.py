@@ -439,7 +439,7 @@ class Battle:
             protector = self.get_unit(bodyguard.source_id)
             if protector is not None and protector.is_alive and protector.side == target.side:
                 self.last_attacker_id = attacker_id
-                if attacker.side == "enemy" and protector.side == "player":
+                if self.is_pvp or (attacker.side == "enemy" and protector.side == "player"):
                     self.last_enemy_attacker_id = attacker_id
                 return self.apply_damage(protector.unit_id, damage)
 
@@ -451,7 +451,7 @@ class Battle:
             return 0
 
         self.last_attacker_id = attacker_id
-        if attacker.side == "enemy" and target.side == "player":
+        if self.is_pvp or (attacker.side == "enemy" and target.side == "player"):
             self.last_enemy_attacker_id = attacker_id
         previous_source = getattr(self, "_active_action_source_id", None)
         if previous_source is None:
