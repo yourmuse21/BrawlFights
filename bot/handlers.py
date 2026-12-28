@@ -2795,8 +2795,13 @@ async def _pvp_target_menu(c, unit_id, kind):
     if current is None:
         return await c.answer("PvP-матч не найден.", show_alert=True)
     match, battle = current
-    side = "enemy" if kind == "attack" or kind == "super" else battle.side_for(c.from_user.id)
-    targets = battle.visible_units(match.opponent(c.from_user.id)) if side == "enemy" else battle.visible_units(c.from_user.id)
+    if kind == "attack":
+        actor = battle.battle.get_unit(int(unit_id))
+        targets = get_available_targets(battle.battle, actor, attack_type="normal") if actor else []
+    elif kind == "defend":
+        targets = battle.visible_units(c.from_user.id)
+    else:
+        targets = battle.visible_units(match.opponent(c.from_user.id))
     rows = [[InlineKeyboardButton(
         text=f"{u.fighter_name} · {u.current_health}/{u.max_health} HP",
         callback_data=f"pvp:target:{kind}:{unit_id}:{u.unit_id}",
