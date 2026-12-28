@@ -341,13 +341,15 @@ def tick_new_effects(b,unit):
             if freeze.power<=0:unit.effects.pop("freeze_points",None)
     return total
 
-def tick_new_round_effects(b,side):
-    # tick_round_effects("player") вызывается после вражеской фазы,
-    # то есть в начале нового хода игрока: турель стреляет именно здесь.
-    if side=="player":
-        # Пассивка Винса: он начинает бой с 1 мотыльком и получает ещё
-        # одного в начале каждого нового хода игрока, после фазы врагов.
-        for vince in b.get_alive_units("player"):
+def tick_new_round_effects(b, side):
+    # In PvP both sides are player-controlled, so team passives and summons
+    # resolve symmetrically at the start of each side's next phase.
+    if side == "player" or getattr(b, "is_pvp", False):
+        team = b.get_alive_units(side)
+        enemy_side = "enemy" if side == "player" else "player"
+
+        # Vince gains a moth at the start of each of his team's phases.
+        for vince in team:
             if vince.fighter_name == "Винс":
                 moths = vince.effects.get("vince_moths")
                 if moths is None:
@@ -355,9 +357,8 @@ def tick_new_round_effects(b,side):
                 else:
                     moths.power += 1
 
-        # Лечение Байрона срабатывает один раз в начале фазы игрока,
-        # а не после каждого отдельного действия союзника.
-        for ally in b.get_alive_units("player"):
+        # Byron's delayed healing ticks once at the start of his team's phase.
+        for ally in team:
             for key, effect in list(ally.effects.items()):
                 if effect.name != "byron_heal":
                     continue
@@ -366,34 +367,37 @@ def tick_new_round_effects(b,side):
                 if effect.duration <= 0:
                     ally.effects.pop(key, None)
 
-        # Змеи, призванные в прошлый ход, срабатывают только в начале
-        # следующего хода игрока: отравляют всех врагов и исчезают.
-        for snake in list(b.get_alive_units("player")):
-            if snake.is_summon and snake.fighter_name=="Змея Наджии":
-                marker=snake.effects.get("snake_poison")
-                source_id=marker.source_id if marker and marker.source_id is not None else snake.unit_id
-                for enemy in list(b.get_alive_units("enemy")):
-                    _stack(enemy,"nadjiya_poison",5,2,source_id)
-                snake.current_health=0
-                snake.is_alive=False
+        # Nadjiya's snakes poison the opposing team and then disappear.
+        for snake in list(team):
+            if snake.is_summon and snake.fighter_name == "Змея Наджии":
+                marker = snake.effects.get("snake_poison")
+                source_id = marker.source_id if marker and marker.source_id is not None else snake.unit_id
+                for enemy in list(b.get_alive_units(enemy_side)):
+                    _stack(enemy, "nadjiya_poison", 5, 2, source_id)
+                snake.current_health = 0
+                snake.is_alive = False
                 snake.effects.clear()
 
-        turrets=[u for u in b.get_alive_units() if u.is_summon and u.fighter_name=="Снежная турель"]
-        target=b.get_unit(getattr(b,"last_enemy_attacker_id",None))
-        if target is not None and target.is_alive and target.side=="enemy" and turrets:
-            owners=[u for u in b.get_alive_units("player") if u.fighter_name=="Айси"]
-            total_damage=0
-            affected=[]
-            first_turret=turrets[0]
+        # Icy's turrets retaliate against the last fighter that attacked this team.
+        turrets = [
+            unit for unit in b.get_alive_units(side)
+            if unit.is_summon and unit.fighter_name == "Снежная турель"
+        ]
+        target = b.get_unit(getattr(b, "last_enemy_attacker_id", None))
+        if target is not None and target.is_alive and target.side == enemy_side and turrets:
+            owners = [unit for unit in team if unit.fighter_name == "Айси"]
+            total_damage = 0
+            affected = []
+            first_turret = turrets[0]
             for turret in turrets:
                 if not target.is_alive:
                     break
-                dealt=b.apply_attack_damage(turret.unit_id,target.unit_id,14)
-                total_damage+=dealt
-                if dealt>0 and target.unit_id not in affected:
+                dealt = b.apply_attack_damage(turret.unit_id, target.unit_id, 14)
+                total_damage += dealt
+                if dealt > 0 and target.unit_id not in affected:
                     affected.append(target.unit_id)
-                if target.is_alive and owners and random.random()<.25:
-                    _freeze(b,owners[0],target,2)
+                if target.is_alive and owners and random.random() < 0.25:
+                    _freeze(b, owners[0], target, 2)
             if total_damage or affected:
                 return {
                     "unit_id": first_turret.unit_id, "kind": "attack",
@@ -401,5 +405,4 @@ def tick_new_round_effects(b,side):
                     "affected_target_ids": affected, "skipped": False,
                     "shield_applied": False, "turret_attack": True,
                 }
-        return None
-    if side!="enemy":return None
+    return None
