@@ -332,6 +332,13 @@ async def sandbox_apply_skin(c: CallbackQuery, db_pool):
         if unit is None or not unit.is_alive or unit.side != "player":
             raise ValueError("Боец не найден.")
         unit.skin_name = skin_name
+        # При смене образа в уже открытом бою убираем служебные
+        # визуальные эффекты базовых Честера и Вайта у их скинов.
+        if skin_name != "default":
+            if unit.fighter_name == "Честер":
+                unit.effects.pop("chester_bells", None)
+            elif unit.fighter_name == "Вайт":
+                unit.effects.pop("white_clouds", None)
     except (ValueError, IndexError, KeyError, TypeError) as exc:
         return await c.answer(str(exc) or "Некорректный выбор скина.", show_alert=True)
     setup["skin_target_unit_id"] = None
@@ -2193,6 +2200,13 @@ async def _sync_equipped_skin_to_active_battle(db_pool, user_id, fighter_name, s
     for unit in s.battle.get_alive_units("player"):
         if unit.fighter_name == fighter_name:
             unit.skin_name = skin_name or "default"
+            # Скин мог быть надет уже после создания боевого юнита.
+            # Скрываем базовую механику Честера/Вайта в статусах скинов.
+            if unit.skin_name != "default":
+                if unit.fighter_name == "Честер":
+                    unit.effects.pop("chester_bells", None)
+                elif unit.fighter_name == "Вайт":
+                    unit.effects.pop("white_clouds", None)
             changed = True
     if changed:
         await save_active_battle(db_pool, user_id, s.level, sessions.export(user_id))
