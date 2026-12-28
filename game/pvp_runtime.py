@@ -120,8 +120,17 @@ class PvpRuntime:
                 battle.start_battle(int(match.current_player_id))
             return accepted, started, match
 
-    async def act(self, user_id: int, unit_id: int, target_id: int | None):
-        return await self._execute(user_id, lambda battle: battle.act(user_id, unit_id, target_id))
+    async def act(self, user_id: int, unit_id: int, target_id: int | None,
+                  secondary_target_id: int | None = None,
+                  followup_super_target_id: int | None = None):
+        return await self._execute(
+            user_id,
+            lambda battle: battle.act(
+                user_id, unit_id, target_id,
+                secondary_target_id=secondary_target_id,
+                followup_super_target_id=followup_super_target_id,
+            ),
+        )
 
     async def defend(self, user_id: int, unit_id: int, target_id: int | None):
         return await self._execute(user_id, lambda battle: battle.use_defensive(user_id, unit_id, target_id))
