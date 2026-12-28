@@ -69,6 +69,7 @@ class ActionExecutor:
     ):
         self.battle = battle
         self.turn_manager = turn_manager
+        self.battle._turn_manager = turn_manager
         self.ability_handlers: dict[str, AbilityHandler] = {}
         self.defensive_handlers: dict[str, AbilityHandler] = {}
 
@@ -118,6 +119,19 @@ class ActionExecutor:
         if self.turn_manager.has_unit_acted(unit.unit_id):
             raise ValueError("Этот боец уже совершил действие.")
 
+        pending_skin_strike = unit.effects.pop("volt_delayed_strike", None)
+        pending_skin_damage = 0
+        if pending_skin_strike is not None:
+            source = self.battle.get_unit(pending_skin_strike.source_id)
+            if source is not None and source.is_alive:
+                pending_skin_damage = self.battle.apply_attack_damage(
+                    source.unit_id, unit.unit_id, pending_skin_strike.power
+                )
+            else:
+                pending_skin_damage = self.battle.apply_damage(
+                    unit.unit_id, pending_skin_strike.power
+                )
+
         # Фрэнк не может выполнять другие действия,
         # пока заряжается его суперспособность.
         frank_charge_active = any(
@@ -155,6 +169,8 @@ class ActionExecutor:
             return self._result(
                 unit_id=unit.unit_id,
                 kind=action.kind,
+                damage=pending_skin_damage,
+                affected_target_ids=(unit.unit_id,) if pending_skin_damage else (),
                 skipped=True,
             )
 
@@ -169,6 +185,8 @@ class ActionExecutor:
             return self._result(
                 unit_id=unit.unit_id,
                 kind=action.kind,
+                damage=pending_skin_damage,
+                affected_target_ids=(unit.unit_id,) if pending_skin_damage else (),
                 skipped=True,
             )
 
@@ -221,6 +239,9 @@ class ActionExecutor:
             # ожидавшего своей очереди. Не оставляем фазу без доступных действий.
             self.turn_manager.advance_if_phase_complete()
 
+        result.damage += pending_skin_damage
+        if pending_skin_damage and unit.unit_id not in result.affected_target_ids:
+            result.affected_target_ids = result.affected_target_ids + (unit.unit_id,)
         result.battle_finished = self.battle.is_finished
         result.winner = self.battle.winner
 
