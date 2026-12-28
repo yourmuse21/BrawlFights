@@ -43,7 +43,12 @@ def format_battle_board(battle: Battle) -> str:
         for index, unit in enumerate(side_units, start=1):
             portrait = "☃️" if unit.fighter_name == "Снежная турель" else _unit_emoji(unit)
             marker = f"{prefix}{index}"
-            skin = f" · {unit.skin_name}" if side == "player" and unit.skin_name != "default" else ""
+            skin = (
+                f" · {unit.skin_name}"
+                if unit.skin_name != "default"
+                and (side == "player" or getattr(battle, "is_pvp", False))
+                else ""
+            )
             shield_parts = []
             for effect in unit.effects.values():
                 if effect.name == "flat_shield" and effect.power > 0:
