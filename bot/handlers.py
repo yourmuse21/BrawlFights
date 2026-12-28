@@ -709,6 +709,8 @@ async def roborrubka_locked(c: CallbackQuery):
 
 @router.callback_query(F.data == "roborrubka:start")
 async def roborrubka_start_not_ready(c: CallbackQuery, db_pool):
+    if pvp_runtime.is_busy(c.from_user.id):
+        return await c.answer("Сначала выйди из поиска или заверши PvP-матч.", show_alert=True)
     player = await get_player(db_pool, c.from_user.id)
     if not player or int(player["campaign_level"]) < 26:
         return await c.answer("Сначала пройди 25-й уровень кампании.", show_alert=True)
@@ -738,6 +740,8 @@ async def locked(c:CallbackQuery):
 
 @router.callback_query(F.data.startswith("level:"))
 async def start_level(c:CallbackQuery,db_pool):
+    if pvp_runtime.is_busy(c.from_user.id):
+        return await c.answer("Сначала выйди из поиска или заверши PvP-матч.", show_alert=True)
     level=int(c.data.split(":")[1])
     # Не перезаписываем незавершённую сессию при повторном выборе уровня.
     # Сначала предлагаем продолжить сохранённый бой.
