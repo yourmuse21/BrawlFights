@@ -334,6 +334,10 @@ def execute_skin_attack(battle, actor, selected_target, secondary_target_id=None
             "volt_delayed_strike", 1, delayed_damage, actor.unit_id
         )
         affected.append(selected_target.unit_id)
+        return _result(
+            actor, affected, total,
+            description=f"Секретная операция: {selected_target.fighter_name} получит {delayed_damage} урона в начале своего следующего хода",
+        )
 
     elif skin == "Темный Честер":
         victim = random.choice(battle.get_alive_units(actor.side))
