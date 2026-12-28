@@ -6,7 +6,7 @@ import random
 
 from game.action_executor import ActionResult
 from game.battle import Effect
-from game.targeting import get_column
+from game.targeting import get_column, get_row
 
 
 WINTER_SKINS = {"Праздничный Фрэнк", "Сантамайк", "Снеговик Тик", "Пляжный Байрон", "Бандит Лу", "Хладнокровная Наджия"}
@@ -31,6 +31,12 @@ SKIN_NAMES = {
     "Байрон_пляжный": "Пляжный Байрон",
     "Лу_бандит": "Бандит Лу",
     "Наджия_хладнокровная": "Хладнокровная Наджия",
+    "Спайк_бревновогодний": "Бревновогодний Спайк",
+    "Вольт_секретный_агент": "Секретный Агент Вольт",
+    "Честер_темный": "Темный Честер",
+    "Вайт_кофейный": "Кофейный Вайт",
+    "Айси_пингвиненок": "Пингвиненок Айси",
+    "Скай_роликовая": "Роликовая Скай",
 }
 
 
@@ -313,6 +319,76 @@ def execute_skin_attack(battle, actor, selected_target, secondary_target_id=None
                 "nadjiya_self_stun", 1, 0, actor.unit_id
             )
 
+    elif skin == "Бревновогодний Спайк":
+        hit(selected_target, 25)
+        selected_row = get_row(selected_target.position)
+        for enemy in list(enemies):
+            if enemy.is_alive and get_row(enemy.position) == selected_row:
+                hit(enemy, 15)
+
+    elif skin == "Секретный Агент Вольт":
+        level_effect = actor.effects.get("volt_level")
+        level = max(1, min(4, level_effect.power if level_effect else 1))
+        delayed_damage = min(36, 30 + (level - 1) * 2)
+        selected_target.effects["volt_delayed_strike"] = Effect(
+            "volt_delayed_strike", 1, delayed_damage, actor.unit_id
+        )
+        affected.append(selected_target.unit_id)
+
+    elif skin == "Темный Честер":
+        victim = random.choice(battle.get_alive_units(actor.side))
+        self_damage = max(1, victim.max_health * 3 // 100)
+        battle.apply_damage(victim.unit_id, self_damage)
+        dealt = hit(selected_target, self_damage + 10)
+        description = (
+            f"Темные бубенцы: {victim.fighter_name} получил {self_damage} урона; "
+            f"{selected_target.fighter_name} получил {dealt} урона"
+        )
+        return _result(actor, affected or [selected_target.unit_id], total, description=description)
+
+    elif skin == "Кофейный Вайт":
+        for enemy in list(enemies):
+            hit(enemy, 8)
+        extra = random.random() < 0.55
+        return _result(
+            actor, affected or [selected_target.unit_id], total,
+            extra_action=extra,
+            description="Горячий кофе: Вайт получает дополнительное действие" if extra else "Горячий кофе: атака завершена",
+        )
+
+    elif skin == "Пингвиненок Айси":
+        hit(selected_target, 32)
+
+    elif skin == "Роликовая Скай":
+        hit(selected_target, 28)
+        row, col = get_row(selected_target.position), get_column(selected_target.position)
+        adjacent = [
+            row2 * 5 + col2 + 1
+            for row2, col2 in ((row - 1, col), (row + 1, col), (row, col - 1), (row, col + 1))
+            if 0 <= row2 < 5 and 0 <= col2 < 5
+            and battle.get_unit_at(row2 * 5 + col2 + 1) is None
+        ]
+        if adjacent:
+            destination = min(adjacent, key=lambda pos: (
+                abs(get_row(pos) - get_row(actor.position))
+                + abs(get_column(pos) - get_column(actor.position)), pos
+            ))
+            old_position = actor.position
+            if battle.move_unit(actor.unit_id, destination):
+                path = []
+                current_row, current_col = get_row(old_position), get_column(old_position)
+                dest_row, dest_col = get_row(destination), get_column(destination)
+                while current_row != dest_row:
+                    current_row += 1 if dest_row > current_row else -1
+                    path.append(current_row * 5 + current_col + 1)
+                while current_col != dest_col:
+                    current_col += 1 if dest_col > current_col else -1
+                    path.append(current_row * 5 + current_col + 1)
+                for pos in path[:-1]:
+                    passer = battle.get_unit_at(pos)
+                    if passer is not None and passer.side != actor.side and passer.is_alive:
+                        hit(passer, 14)
+
     return _result(
         actor,
         affected or [selected_target.unit_id],
@@ -421,6 +497,90 @@ def execute_skin_defense(battle, unit_id, target_id):
             unit_id=unit_id, kind="defensive", target_id=target.unit_id,
             affected_target_ids=(target.unit_id,),
             description=f"Хладнокровие: {target.fighter_name} не наносит урон в следующем действии; половина его расчётного урона усилит следующую змею Наджии",
+        )
+
+    if skin == "Бревновогодний Спайк":
+        healed = battle.heal(target.unit_id, 20)
+        line_row = get_row(target.position)
+        affected = [target.unit_id]
+        for ally in battle.get_alive_units(actor.side):
+            if ally.unit_id != target.unit_id and get_row(ally.position) == line_row:
+                healed += battle.heal(ally.unit_id, 12)
+                affected.append(ally.unit_id)
+        return ActionResult(
+            unit_id=unit_id, kind="defensive", target_id=target.unit_id,
+            damage=-healed, affected_target_ids=tuple(affected),
+            description=f"В лесу родилось бревно: команда восстановила {healed} HP",
+        )
+
+    if skin == "Секретный Агент Вольт":
+        target.effects["volt_bodyguard"] = Effect(
+            "volt_bodyguard", 1, 40, actor.unit_id, True
+        )
+        return ActionResult(
+            unit_id=unit_id, kind="defensive", target_id=target.unit_id,
+            affected_target_ids=(target.unit_id,),
+            description=f"Телохранитель: Вольт с шансом 40% примет урон вместо {target.fighter_name}",
+        )
+
+    if skin == "Темный Честер":
+        destination = target.position + 5 if target.side == "player" else target.position - 5
+        if 1 <= destination <= 25 and battle.get_unit_at(destination) is None:
+            battle.move_unit(target.unit_id, destination)
+        healed = battle.heal(target.unit_id, target.max_health * 15 // 100)
+        battle._apply_effect(
+            target.unit_id, Effect("damage_taken_up", 1, 15, actor.unit_id, True)
+        )
+        return ActionResult(
+            unit_id=unit_id, kind="defensive", target_id=target.unit_id,
+            damage=-healed, affected_target_ids=(target.unit_id,),
+            description=f"Коробка кошмаров: {target.fighter_name} восстановил {healed} HP и получил +15% входящего урона на 1 ход",
+        )
+
+    if skin == "Кофейный Вайт":
+        target.effects["damage_boost"] = Effect("damage_boost", 1, 25, actor.unit_id)
+        battle_turns = getattr(battle, "_turn_manager", None)
+        if battle_turns is not None:
+            battle_turns.acted_unit_ids.discard(target.unit_id)
+        return ActionResult(
+            unit_id=unit_id, kind="defensive", target_id=target.unit_id,
+            affected_target_ids=(target.unit_id,),
+            description=f"Бодрящий аромат: {target.fighter_name} получил +25% урона и дополнительное действие",
+        )
+
+    if skin == "Пингвиненок Айси":
+        target.effects["dodge_chance"] = Effect("dodge_chance", 1, 70, actor.unit_id, True)
+        row, col = get_row(target.position), get_column(target.position)
+        adjacent = [
+            row2 * 5 + col2 + 1
+            for row2, col2 in ((row - 1, col), (row + 1, col), (row, col - 1), (row, col + 1))
+            if 0 <= row2 < 5 and 0 <= col2 < 5
+            and battle.get_unit_at(row2 * 5 + col2 + 1) is None
+        ]
+        moved = False
+        if adjacent:
+            destination = min(adjacent, key=lambda pos: (
+                abs(get_row(pos) - get_row(actor.position))
+                + abs(get_column(pos) - get_column(actor.position)), pos
+            ))
+            moved = battle.move_unit(actor.unit_id, destination)
+        return ActionResult(
+            unit_id=unit_id, kind="defensive", target_id=target.unit_id,
+            affected_target_ids=(target.unit_id,),
+            description=f"Скольжение пингвиненка: {target.fighter_name} получил 70% уклонения на 1 ход; Айси {'переместился' if moved else 'не смог переместиться'}",
+        )
+
+    if skin == "Роликовая Скай":
+        candidates = [pos for pos in range(16, 26) if battle.get_unit_at(pos) is None]
+        if candidates:
+            battle.move_unit(target.unit_id, random.choice(candidates))
+        target.effects["damage_reflect"] = Effect(
+            "damage_reflect", 2, 20, actor.unit_id, True
+        )
+        return ActionResult(
+            unit_id=unit_id, kind="defensive", target_id=target.unit_id,
+            affected_target_ids=(target.unit_id,),
+            description=f"Шарики за ролики: {target.fighter_name} перемещён и отражает 20 урона в течение 2 ходов",
         )
 
     return None
