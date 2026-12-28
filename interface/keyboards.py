@@ -9,7 +9,7 @@ def main_menu():
         [KeyboardButton(text="Награды")],
         [KeyboardButton(text="Инвентарь")],
         [KeyboardButton(text="Продолжить бой")],
-        [KeyboardButton(text="Закрыто")]],resize_keyboard=True,input_field_placeholder="Выберите раздел")
+        [KeyboardButton(text="Режимы")]],resize_keyboard=True,input_field_placeholder="Выберите раздел")
 
 def tutorial_keyboard():
     return ReplyKeyboardMarkup(keyboard=[[KeyboardButton(text="Продолжить")]],resize_keyboard=True)
@@ -24,10 +24,6 @@ def campaign_keyboard(unlocked: int):
             )
             for n in range(start, min(start + 5, 26))
         ])
-    rows.append([InlineKeyboardButton(
-        text="🤖 Роборубка" if unlocked >= 26 else "🔒 Роборубка · пройди уровень 25",
-        callback_data="roborrubka:start" if unlocked >= 26 else "roborrubka:locked"
-    )])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 def targets_keyboard(unit_id, targets):
@@ -65,4 +61,14 @@ def shop_resources_keyboard():
         [InlineKeyboardButton(text="10 монет = 1 гем", icon_custom_emoji_id=EMOJI_IDS.get("coins"), callback_data="shop:exchange:coins")],
         [InlineKeyboardButton(text="Starr Drop · 10 гемов", icon_custom_emoji_id=EMOJI_IDS.get("starr_drop"), callback_data="shop:buy_starr_drop")],
         [InlineKeyboardButton(text="↩️ В магазин", callback_data="shop:home")],
+    ])
+
+
+def modes_keyboard(unlocked: int):
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="⚔️ PvP · найти соперника", callback_data="pvp:search")],
+        [InlineKeyboardButton(
+            text="🤖 Роборубка" if unlocked >= 26 else "🔒 Роборубка · пройди уровень 25",
+            callback_data="roborrubka:start" if unlocked >= 26 else "roborrubka:locked"
+        )],
     ])
