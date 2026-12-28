@@ -70,6 +70,19 @@ class PvpBattleRuntimeTests(unittest.TestCase):
         self.assertIsNotNone(result)
         self.assertLess(target.current_health, before)
 
+    def test_second_players_vince_passive_ticks_at_their_phase_start(self):
+        match = PvpBattle.create(13, (1301, 1302), {
+            1301: [fighter("Шелли")],
+            1302: [fighter("Винс")],
+        })
+        match.confirm_placement(1301)
+        match.confirm_placement(1302)
+        match.start_battle(1301)
+        vince = match.visible_units(1302)[0]
+        self.assertEqual(vince.effects["vince_moths"].power, 1)
+        match.act(1301, match.visible_units(1301)[0].unit_id, vince.unit_id)
+        self.assertEqual(vince.effects["vince_moths"].power, 2)
+
     def test_second_player_can_use_charged_super(self):
         match = PvpBattle.create(11, (909, 1001), {
             909: [fighter("Шелли")],
