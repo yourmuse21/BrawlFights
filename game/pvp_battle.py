@@ -120,7 +120,8 @@ class PvpBattle:
             raise ValueError("Оба игрока должны подтвердить расстановку.")
         self.turns.current_side = self.side_for(first_player_id)
         self.turns.acted_unit_ids.clear()
-        self._begin_side(self.turns.current_side)
+        # A fresh match has no round-end effects to advance. The first
+        # side starts with its full passive/effect durations intact.
 
     def _begin_side(self, side: str) -> None:
         resolved = advance_delayed_events(self.battle, side=side)
