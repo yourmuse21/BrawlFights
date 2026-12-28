@@ -115,6 +115,7 @@ class PvpManager:
             self._arm_timer(match, TURN_SECONDS, "turn")
 
     async def finish_match(self, match: PvpMatch, winner_id: int | None, loser_id: int | None) -> None:
+        """Атомарно завершает матч и освобождает обоих участников."""
         async with match.lock:
             if match.phase == "finished":
                 return
@@ -123,10 +124,19 @@ class PvpManager:
             match.loser_id = loser_id
             if match.timer_task and match.timer_task is not asyncio.current_task():
                 match.timer_task.cancel()
-            async with self._queue_lock:
-                for uid in match.player_ids:
+        await self._remove_finished_match(match)
+
+    async def _remove_finished_match(self, match: PvpMatch) -> None:
+        # Не держим match.lock во время захвата _queue_lock: обработчики
+        # таймера и поиска используют эти блокировки независимо, без
+        # вложенного обратного порядка.
+        async with self._queue_lock:
+            if self.matches.get(match.match_id) is not match:
+                return
+            for uid in match.player_ids:
+                if self.user_to_match.get(uid) == match.match_id:
                     self.user_to_match.pop(uid, None)
-                self.matches.pop(match.match_id, None)
+            self.matches.pop(match.match_id, None)
 
     def _arm_timer(self, match: PvpMatch, seconds: int, kind: str) -> None:
         if match.timer_task:
@@ -146,13 +156,16 @@ class PvpManager:
     async def _timer(self, match: PvpMatch, seconds: int, kind: str) -> None:
         try:
             await asyncio.sleep(seconds)
+            timed_out = False
             async with match.lock:
                 if match.phase == "finished":
                     return
                 if kind == "placement" and match.phase == "placement":
+                    # Неполная расстановка — техническая отмена без поражения.
                     match.phase = "finished"
                     match.winner_id = None
                     match.loser_id = None
+                    timed_out = True
                 elif kind == "turn" and match.phase == "battle":
                     loser = match.current_player_id
                     if loser not in match.player_ids:
@@ -160,14 +173,18 @@ class PvpManager:
                     match.phase = "finished"
                     match.loser_id = loser
                     match.winner_id = match.opponent(loser)
+                    timed_out = True
                 else:
                     return
-                if self._on_timeout is not None:
-                    await self._on_timeout(match, kind)
-                async with self._queue_lock:
-                    for uid in match.player_ids:
-                        self.user_to_match.pop(uid, None)
-                    self.matches.pop(match.match_id, None)
+
+            if timed_out:
+                # Callback может обновлять Telegram и обращаться к менеджеру.
+                # Вызываем его вне match.lock, иначе возможен deadlock.
+                try:
+                    if self._on_timeout is not None:
+                        await self._on_timeout(match, kind)
+                finally:
+                    await self._remove_finished_match(match)
         except asyncio.CancelledError:
             return
 
