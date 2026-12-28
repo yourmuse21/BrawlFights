@@ -415,6 +415,15 @@ class FinalSkinBatchTests(unittest.TestCase):
         self.assertNotIn("volt_delayed_strike", enemies[0].effects)
         self.assertGreaterEqual(result.damage, 30)
 
+
+    def test_secret_agent_volt_level_four_delayed_damage_is_36(self):
+        _, actor, _, enemies, _, executor = self.make_battle(
+            "Вольт", "Секретный Агент Вольт", (1,)
+        )
+        actor.effects["volt_level"].power = 4
+        executor.execute(ActionCommand(actor.unit_id, "attack", enemies[0].unit_id))
+        self.assertEqual(enemies[0].effects["volt_delayed_strike"].power, 36)
+
     def test_dark_chester_self_damage_and_enemy_damage(self):
         from unittest.mock import patch
         _, actor, _, enemies, _, executor = self.make_battle(
