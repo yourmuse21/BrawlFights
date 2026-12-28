@@ -79,6 +79,7 @@ class PvpRuntime:
         removed = await self.manager.cancel_search(int(user_id))
         if removed:
             self.teams.pop(int(user_id), None)
+            self.messages.pop(int(user_id), None)
         return removed
 
     def is_busy(self, user_id: int) -> bool:
