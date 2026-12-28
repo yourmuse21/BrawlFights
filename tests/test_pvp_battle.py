@@ -54,6 +54,37 @@ class PvpBattleRuntimeTests(unittest.TestCase):
         })
         self.assertEqual(dynamike.attack_type_for(dynamike.visible_units(505)[0]), "direct")
 
+    def test_second_player_skin_attack_uses_shared_skin_executor(self):
+        coffee_white = fighter("Вайт")
+        coffee_white["active_skin_name"] = "Кофейный Вайт"
+        match = PvpBattle.create(10, (707, 808), {
+            707: [fighter("Шелли")],
+            808: [coffee_white],
+        })
+        match.confirm_placement(707)
+        match.confirm_placement(808)
+        match.start_battle(808)
+        target = match.visible_units(707)[0]
+        before = target.current_health
+        result = match.act(808, match.visible_units(808)[0].unit_id, None)
+        self.assertIsNotNone(result)
+        self.assertLess(target.current_health, before)
+
+    def test_second_player_can_use_charged_super(self):
+        match = PvpBattle.create(11, (909, 1001), {
+            909: [fighter("Шелли")],
+            1001: [fighter("Шелли")],
+        })
+        match.confirm_placement(909)
+        match.confirm_placement(1001)
+        match.start_battle(1001)
+        match.battle.charge_super(101, 100)
+        target = match.visible_units(909)[0]
+        before = target.current_health
+        result = match.use_super(1001, 101, target.unit_id)
+        self.assertIsNotNone(result)
+        self.assertLess(target.current_health, before)
+
     def test_super_meters_are_independent_between_pvp_teams(self):
         match = self.make_battle()
         match.battle.charge_super(1, 60)
