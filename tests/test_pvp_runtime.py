@@ -1,6 +1,4 @@
-import asyncio
-
-import pytest
+import unittest
 
 from game.pvp_runtime import PvpRuntime
 
@@ -16,70 +14,62 @@ def team(name, health=100, attack=20):
     }]
 
 
-@pytest.mark.asyncio
-async def test_runtime_matches_two_players_and_starts_after_both_confirm():
-    runtime = PvpRuntime()
-    try:
-        first = await runtime.enqueue(101, team("Шелли"))
-        assert first.status == "queued"
-        second = await runtime.enqueue(202, team("Поко"))
-        assert second.status == "matched"
+class PvpRuntimeTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncTearDown(self):
+        if getattr(self, "runtime", None) is not None:
+            await self.runtime.shutdown()
+
+    async def test_match_starts_after_both_private_placements_confirm(self):
+        self.runtime = PvpRuntime()
+        first = await self.runtime.enqueue(101, team("Шелли"))
+        self.assertEqual(first.status, "queued")
+        second = await self.runtime.enqueue(202, team("Поко"))
+        self.assertEqual(second.status, "matched")
         match = second.match
-        assert match is not None
+        self.assertIsNotNone(match)
 
-        battle_one = runtime.get(101)[1]
-        battle_two = runtime.get(202)[1]
-        assert battle_one is battle_two
-        assert len(battle_one.visible_units(101)) == 1
-        assert len(battle_one.visible_units(202)) == 1
+        battle_one = self.runtime.get(101)[1]
+        battle_two = self.runtime.get(202)[1]
+        self.assertIs(battle_one, battle_two)
+        self.assertEqual(len(battle_one.visible_units(101)), 1)
+        self.assertEqual(len(battle_one.visible_units(202)), 1)
 
-        # The teams are on opposite halves; a player cannot place an enemy unit.
         own_id = battle_one.visible_units(101)[0].unit_id
-        with pytest.raises(ValueError):
-            await runtime.place(101, own_id, 1)
-        await runtime.place(101, own_id, 20)
+        with self.assertRaises(ValueError):
+            await self.runtime.place(101, own_id, 1)
+        await self.runtime.place(101, own_id, 20)
 
-        accepted, started, _ = await runtime.confirm_placement(101)
-        assert accepted and not started
-        accepted, started, _ = await runtime.confirm_placement(202)
-        assert accepted and started
-        assert match.phase == "battle"
-        assert match.current_player_id in (101, 202)
-    finally:
-        await runtime.shutdown()
+        accepted, started, _ = await self.runtime.confirm_placement(101)
+        self.assertTrue(accepted)
+        self.assertFalse(started)
+        accepted, started, _ = await self.runtime.confirm_placement(202)
+        self.assertTrue(accepted)
+        self.assertTrue(started)
+        self.assertEqual(match.phase, "battle")
+        self.assertIn(match.current_player_id, (101, 202))
+
+    async def test_simultaneous_matches_are_isolated(self):
+        self.runtime = PvpRuntime()
+        await self.runtime.enqueue(1, team("Шелли"))
+        m1 = (await self.runtime.enqueue(2, team("Поко"))).match
+        await self.runtime.enqueue(3, team("Динамайк"))
+        m2 = (await self.runtime.enqueue(4, team("Мортис"))).match
+        self.assertNotEqual(m1.match_id, m2.match_id)
+        self.assertIsNot(self.runtime.get(1)[1], self.runtime.get(3)[1])
+        self.assertEqual(self.runtime.get(1)[1].player_ids, (1, 2))
+        self.assertEqual(self.runtime.get(3)[1].player_ids, (3, 4))
+
+    async def test_forfeit_cleans_runtime_and_releases_both_players(self):
+        self.runtime = PvpRuntime()
+        await self.runtime.enqueue(11, team("Шелли"))
+        match = (await self.runtime.enqueue(22, team("Поко"))).match
+        await self.runtime.forfeit(11)
+        self.assertEqual(match.winner_id, 22)
+        self.assertEqual(match.loser_id, 11)
+        self.assertIsNone(self.runtime.get(11))
+        self.assertIsNone(self.runtime.get(22))
+        self.assertEqual((await self.runtime.enqueue(11, team("Шелли"))).status, "queued")
 
 
-@pytest.mark.asyncio
-async def test_runtime_keeps_simultaneous_matches_isolated():
-    runtime = PvpRuntime()
-    try:
-        await runtime.enqueue(1, team("Шелли"))
-        m1 = (await runtime.enqueue(2, team("Поко"))).match
-        await runtime.enqueue(3, team("Динамайк"))
-        m2 = (await runtime.enqueue(4, team("Мортис"))).match
-        assert m1 is not None and m2 is not None
-        assert m1.match_id != m2.match_id
-        assert runtime.get(1)[1] is not runtime.get(3)[1]
-        assert runtime.get(1)[1].player_ids == (1, 2)
-        assert runtime.get(3)[1].player_ids == (3, 4)
-    finally:
-        await runtime.shutdown()
-
-
-@pytest.mark.asyncio
-async def test_forfeit_cleans_runtime_and_releases_both_players():
-    runtime = PvpRuntime()
-    try:
-        await runtime.enqueue(11, team("Шелли"))
-        result = await runtime.enqueue(22, team("Поко"))
-        match = result.match
-        assert match is not None
-        await runtime.forfeit(11)
-        assert match.winner_id == 22
-        assert match.loser_id == 11
-        assert runtime.get(11) is None
-        assert runtime.get(22) is None
-        # Both users can immediately enter a new queue.
-        assert (await runtime.enqueue(11, team("Шелли"))).status == "queued"
-    finally:
-        await runtime.shutdown()
+if __name__ == "__main__":
+    unittest.main()
