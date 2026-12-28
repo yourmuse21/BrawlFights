@@ -162,7 +162,7 @@ class ActionExecutor:
                 raise ValueError("Эта связка доступна только для атаки Наджии.")
             if action.followup_ability_id not in self.ability_handlers:
                 raise ValueError("Супер Наджии не подключён.")
-            if "silence" in unit.effects or self.battle.get_team_super_charge() < 100:
+            if "silence" in unit.effects or self.battle.get_team_super_charge(unit.side) < 100:
                 raise ValueError("Супер Наджии сейчас недоступен.")
 
         # Самооглушение морозной змеи — отдельный блокиратор следующего
@@ -562,7 +562,7 @@ class ActionExecutor:
         import random
         # «Энергосберегающий»: 9% шанс сохранить 20% заряда после супера.
         saved = any(e.get("id") == "energy_saver" for e in unit.gear_effects) and random.random() < 0.09
-        self.battle.reset_team_super_charge(20 if saved else 0)
+        self.battle.reset_team_super_charge(20 if saved else 0, side=unit.side)
         return result
 
     def _result(
