@@ -41,6 +41,19 @@ class PvpBattleRuntimeTests(unittest.TestCase):
         match.start_battle(202)
         self.assertEqual(match.turns.current_side, "enemy")
 
+    def test_fighter_specific_basic_attack_types_are_preserved(self):
+        match = self.make_battle()
+        poco = next(u for u in match.visible_units(101) if u.fighter_name == "Поко")
+        self.assertEqual(match.attack_type_for(poco), "column")
+        white = PvpBattle.create(8, (303, 404), {
+            303: [fighter("Вайт")], 404: [fighter("Шелли")]
+        })
+        self.assertEqual(white.attack_type_for(white.visible_units(303)[0]), "all")
+        dynamike = PvpBattle.create(9, (505, 606), {
+            505: [fighter("Динамайк")], 606: [fighter("Шелли")]
+        })
+        self.assertEqual(dynamike.attack_type_for(dynamike.visible_units(505)[0]), "direct")
+
     def test_super_meters_are_independent_between_pvp_teams(self):
         match = self.make_battle()
         match.battle.charge_super(1, 60)
