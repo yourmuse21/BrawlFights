@@ -140,18 +140,20 @@ class PvpBattle:
             self.battle.is_finished = True
             self.battle.winner = winner_side
 
-    def _after_action(self) -> None:
+    def _after_action(self, previous_side: str) -> None:
         self._check_winner()
         if self.finished:
             return
-        if self.turns.current_side == "enemy" and not self.turns.acted_unit_ids:
-            self._begin_side("enemy")
-        elif self.turns.current_side == "player" and not self.turns.acted_unit_ids:
-            self._begin_side("player")
+        # Extra actions deliberately leave acted_unit_ids empty. Only run
+        # side-start effects when TurnManager actually changed the active side.
+        if self.turns.current_side != previous_side:
+            self._begin_side(self.turns.current_side)
 
     def act(self, user_id: int, unit_id: int, target_id: int | None,
             secondary_target_id: int | None = None, followup_super_target_id: int | None = None):
+        previous_side = self.turns.current_side
         if not self._assert_turn(user_id, unit_id):
+            self._after_action(previous_side)
             return None
         ability = "nadjiya_super" if followup_super_target_id is not None else None
         result = self.executor.execute(ActionCommand(
@@ -159,19 +161,23 @@ class PvpBattle:
             secondary_target_id=secondary_target_id,
             followup_ability_id=ability, followup_target_id=followup_super_target_id,
         ))
-        self._after_action()
+        self._after_action(previous_side)
         return result
 
     def use_defensive(self, user_id: int, unit_id: int, target_id: int | None = None):
+        previous_side = self.turns.current_side
         if not self._assert_turn(user_id, unit_id):
+            self._after_action(previous_side)
             return None
         result = self.executor.execute(ActionCommand(
             unit_id=int(unit_id), kind="defensive", target_id=target_id))
-        self._after_action()
+        self._after_action(previous_side)
         return result
 
     def use_super(self, user_id: int, unit_id: int, target_id: int | None = None):
+        previous_side = self.turns.current_side
         if not self._assert_turn(user_id, unit_id):
+            self._after_action(previous_side)
             return None
         unit = self.battle.get_unit(int(unit_id))
         ability_id = {
@@ -188,7 +194,7 @@ class PvpBattle:
             raise ValueError("Супер этого бойца не подключён.")
         result = self.executor.execute(ActionCommand(
             unit_id=int(unit_id), kind="ability", ability_id=ability_id, target_id=target_id))
-        self._after_action()
+        self._after_action(previous_side)
         return result
 
     def _assert_turn(self, user_id: int, unit_id: int) -> None:
@@ -200,6 +206,5 @@ class PvpBattle:
         if self.turns.current_side != side:
             raise ValueError("Сейчас ход соперника.")
         if self.turns.try_skip_stunned_unit(int(unit_id)):
-            self._after_action()
             return False
         return True
