@@ -92,6 +92,12 @@ EMOJI_IDS = {
     "shelly_star": "5289676434648880161",
     "el_primo_rudo": "5341733877817845074",
     "poco_starr": "5312246758372310545",
+    "spike_logmas": "5294467964588807795",
+    "volt_secret_agent": "5298608953012299069",
+    "chester_dark": "5296243418169655099",
+    "white_coffee": "5298994357607640362",
+    "icy_penguin": "5298830444475753921",
+    "sky_roller": "5298556236583711827",
 }
 
 FIGHTER_EMOJI = {
@@ -131,6 +137,12 @@ SKIN_EMOJI = {
     "Звездная Шелли": "shelly_star",
     "Эль Рудо Примо": "el_primo_rudo",
     "Поко Старр": "poco_starr",
+    "Бревновогодний Спайк": "spike_logmas",
+    "Секретный Агент Вольт": "volt_secret_agent",
+    "Темный Честер": "chester_dark",
+    "Кофейный Вайт": "white_coffee",
+    "Пингвиненок Айси": "icy_penguin",
+    "Роликовая Скай": "sky_roller",
 }
 
 def emoji(name: str, fallback: str = "⭐") -> str:
