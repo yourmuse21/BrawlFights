@@ -110,6 +110,7 @@ class Battle:
         self.super_charge_per_attack = 9
         # Единая шкала суперспособности всей команды игрока.
         self.team_super_charge = 0
+        self.team_super_charges = {"player": 0, "enemy": 0}
         self.is_finished = False
         self.winner: Side | None = None
         self.campaign_level: int | None = None
@@ -126,6 +127,7 @@ class Battle:
         self.last_enemy_attacker_id: int | None = None
         # Endless mode suppresses the normal victory condition when a wave is cleared.
         self.endless_mode: bool = False
+        self.is_pvp: bool = False
 
     def add_unit(self, unit: BattleUnit) -> None:
         if self.is_finished:
@@ -545,57 +547,64 @@ class Battle:
 
         return target.current_health - old_health
 
-    def charge_super(
-        self,
-        unit_id: int,
-        amount: int | None = None,
-    ) -> int:
+    def charge_super(self, unit_id: int, amount: int | None = None) -> int:
         unit = self.get_unit(unit_id)
-
-        if unit is None or not unit.is_alive:
+        if unit is None or not unit.is_alive or "stun" in unit.effects:
             return 0
-
-        if "stun" in unit.effects:
-            return 0
-
         charge = self.super_charge_per_attack if amount is None else amount
         if any(e.get("id") == "supercharged" for e in unit.gear_effects):
             charge += 3
         if charge < 0:
             raise ValueError("Заряд не может быть отрицательным.")
-
+        if self.is_pvp:
+            old = self.get_team_super_charge(unit.side)
+            new = min(100, old + charge)
+            self.team_super_charges[unit.side] = new
+            for ally in self.units.values():
+                if ally.side == unit.side:
+                    ally.super_charge = new
+            return new - old
         if unit.side == "player":
-            old_charge = self.get_team_super_charge()
-            self.team_super_charge = min(100, old_charge + charge)
-            # Оставляем поле BattleUnit для совместимости со старыми
-            # сохранениями и интерфейсом, но у всех союзников оно одинаковое.
+            old = self.get_team_super_charge("player")
+            self.team_super_charge = min(100, old + charge)
             for ally in self.units.values():
                 if ally.side == "player":
                     ally.super_charge = self.team_super_charge
-            return self.team_super_charge - old_charge
+            return self.team_super_charge - old
+        old = unit.super_charge
+        unit.super_charge = min(100, old + charge)
+        return unit.super_charge - old
 
-        old_charge = unit.super_charge
-        unit.super_charge = min(100, old_charge + charge)
-        return unit.super_charge - old_charge
-
-    def get_team_super_charge(self) -> int:
-        """Возвращает общий заряд, учитывая старые сохранения/прямые присваивания."""
-        legacy = max(
-            (u.super_charge for u in self.units.values() if u.side == "player"),
-            default=0,
-        )
-        self.team_super_charge = max(self.team_super_charge, legacy)
-        self.team_super_charge = min(100, self.team_super_charge)
+    def get_team_super_charge(self, side: str = "player") -> int:
+        if side not in ("player", "enemy"):
+            raise ValueError("Неизвестная сторона команды.")
+        if self.is_pvp:
+            value = max(self.team_super_charges.get(side, 0),
+                        max((u.super_charge for u in self.units.values() if u.side == side), default=0))
+            value = min(100, value)
+            self.team_super_charges[side] = value
+            for ally in self.units.values():
+                if ally.side == side:
+                    ally.super_charge = value
+            return value
+        if side == "enemy":
+            return max((u.super_charge for u in self.units.values() if u.side == side), default=0)
+        legacy = max((u.super_charge for u in self.units.values() if u.side == "player"), default=0)
+        self.team_super_charge = min(100, max(self.team_super_charge, legacy))
         for ally in self.units.values():
             if ally.side == "player":
                 ally.super_charge = self.team_super_charge
         return self.team_super_charge
 
-    def reset_team_super_charge(self, amount: int = 0) -> None:
-        self.team_super_charge = max(0, min(100, int(amount)))
+    def reset_team_super_charge(self, amount: int = 0, side: str = "player") -> None:
+        value = max(0, min(100, int(amount)))
+        if self.is_pvp:
+            self.team_super_charges[side] = value
+        elif side == "player":
+            self.team_super_charge = value
         for ally in self.units.values():
-            if ally.side == "player":
-                ally.super_charge = self.team_super_charge
+            if ally.side == side:
+                ally.super_charge = value
 
     def apply_stun(
         self, target_id: int, duration: int = 1, source_id: int | None = None
