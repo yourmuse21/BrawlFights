@@ -113,6 +113,7 @@ class PvpRuntime:
             result = operation(battle)
             if battle.finished:
                 await self.manager.finish_match(match, battle.winner_id, user_id if battle.winner_id != user_id else match.opponent(user_id))
+                self._cleanup(match)
                 return result, battle, "finished"
             side = battle.turns.current_side
             next_player = battle.player_ids[0] if side == "player" else battle.player_ids[1]
