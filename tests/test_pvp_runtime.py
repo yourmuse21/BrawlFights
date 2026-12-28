@@ -48,6 +48,29 @@ class PvpRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(match.phase, "battle")
         self.assertIn(match.current_player_id, (101, 202))
 
+    async def test_attack_switches_turn_and_updates_server_timer_owner(self):
+        self.runtime = PvpRuntime()
+        await self.runtime.enqueue(31, team("Шелли", health=120, attack=20))
+        match = (await self.runtime.enqueue(32, team("Поко", health=120, attack=20))).match
+        await self.runtime.confirm_placement(31)
+        await self.runtime.confirm_placement(32)
+
+        actor_id = match.current_player_id
+        opponent_id = match.opponent(actor_id)
+        _, battle = self.runtime.get(actor_id)
+        actor = battle.visible_units(actor_id)[0]
+        target = battle.visible_units(opponent_id)[0]
+        before = target.current_health
+
+        result, shared_battle, status = await self.runtime.act(
+            actor_id, actor.unit_id, target.unit_id
+        )
+        self.assertIs(shared_battle, battle)
+        self.assertGreater(result.damage, 0)
+        self.assertLess(target.current_health, before)
+        self.assertEqual(match.current_player_id, opponent_id)
+        self.assertEqual(status, "opponent")
+
     async def test_simultaneous_matches_are_isolated(self):
         self.runtime = PvpRuntime()
         await self.runtime.enqueue(1, team("Шелли"))
