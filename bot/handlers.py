@@ -21,12 +21,12 @@ router=Router()
 logger = logging.getLogger(__name__)
 
 # Закрытая тестовая команда: доступна только владельцу тестового аккаунта.
-_TEST_ADMIN_ID = 5247931702
+_TEST_ADMIN_IDS = {5247931702, 7145301595}
 _SANDBOX_SETUPS = {}
 
 @router.message(Command("give"))
 async def give_currency_command(message: Message, db_pool):
-    if message.from_user.id != _TEST_ADMIN_ID:
+    if message.from_user.id not in _TEST_ADMIN_IDS:
         return await message.answer("Эта команда недоступна.")
     parts = (message.text or "").split()
     if len(parts) != 3:
@@ -115,7 +115,7 @@ async def sandbox_command(message: Message, db_pool):
 
 @router.callback_query(F.data.startswith("sandbox:cell:"))
 async def sandbox_select_cell(c: CallbackQuery, db_pool):
-    if c.from_user.id != _TEST_ADMIN_ID:
+    if c.from_user.id not in _TEST_ADMIN_IDS:
         return await c.answer("Эта команда недоступна.", show_alert=True)
     s = sessions.get(c.from_user.id)
     setup = _SANDBOX_SETUPS.get(c.from_user.id)
