@@ -10,6 +10,7 @@ from database.queries import (register_player,get_player,get_tutorial_progress,s
     purchase_fighter,InsufficientFundsError,get_team,set_team_slot,clear_team_slot,get_equipment,equip_item,upgrade_equipment,record_campaign_win,get_daily_stats,get_pending_campaign_starr_drops,get_pending_daily_starr_drops,open_campaign_starr_drop,get_team_battle_stats,get_skin_catalog,get_fighter_skin_options,purchase_skin,set_active_skin,save_active_battle,load_active_battle,delete_active_battle,get_inventory,reset_player_progress,grant_lucky_starr_drop,add_currency,get_shop_fighters,exchange_currency,purchase_starr_drop,grant_fighter)
 from interface.keyboards import main_menu,tutorial_keyboard,campaign_keyboard,targets_keyboard,shop_keyboard,modes_keyboard
 from game.session import sessions
+from game.pvp_runtime import pvp_runtime
 from game.battle_view import format_battle_board, format_unit_state
 from game.targeting import get_available_targets
 from interface.premium_emoji import emoji, fighter_emoji, has_custom_emoji, EMOJI_IDS, FIGHTER_EMOJI, SKIN_EMOJI
@@ -2561,20 +2562,315 @@ async def modes_screen(message: Message, db_pool):
     )
 
 
+def _pvp_placement_text(battle, user_id):
+    own = battle.visible_units(user_id)
+    lines = ["⚔️ <b>PvP · РАССТАНОВКА</b>", "", "Позиции соперника скрыты."]
+    lines.append("Твоя команда:")
+    for unit in own:
+        lines.append(f"• {fighter_emoji(unit.fighter_name, '⚔️', unit.skin_name)} {unit.fighter_name} — {unit.current_health}/{unit.max_health} HP · клетка {unit.position}")
+    lines.append("\nВыбери бойца, затем свободную клетку на своей половине поля.")
+    return "\n".join(lines)
+
+
+def _pvp_placement_markup(battle, user_id, selected_id=None):
+    rows = []
+    own_side = battle.side_for(user_id)
+    allowed = battle.battle.PLAYER_POSITIONS if own_side == "player" else battle.battle.ENEMY_POSITIONS
+    own = {u.position: u for u in battle.visible_units(user_id)}
+    for row in range(5):
+        buttons = []
+        for col in range(5):
+            pos = row * 5 + col + 1
+            unit = own.get(pos)
+            if unit:
+                label = "📍" if unit.unit_id == selected_id else _unit_button_emoji(unit, battle.battle)
+                callback = f"pvp:select:{unit.unit_id}"
+            elif pos in allowed and selected_id is not None:
+                label, callback = "＋", f"pvp:place:{selected_id}:{pos}"
+            else:
+                label, callback = "·", "pvp:noop"
+            buttons.append(InlineKeyboardButton(text=label, callback_data=callback))
+        rows.append(buttons)
+    rows.append([InlineKeyboardButton(text="✅ Подтвердить расстановку", callback_data="pvp:confirm")])
+    rows.append([InlineKeyboardButton(text="🚪 Сдаться", callback_data="pvp:forfeit")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def _pvp_battle_text(battle, user_id):
+    lines = ["⚔️ <b>PvP · БОЙ</b>", "", format_battle_board(battle.battle), ""]
+    current = battle.player_ids[0] if battle.turns.current_side == "player" else battle.player_ids[1]
+    lines.append("🟢 Твой ход." if current == user_id else "⌛ Ход соперника.")
+    lines.append("Выбирай бойца, который ещё не действовал.")
+    return "\n".join(lines)
+
+
+def _pvp_battle_markup(battle, user_id):
+    pending = [u for u in battle.turns.get_pending_units() if battle.owns(user_id, u.unit_id)]
+    rows = [[InlineKeyboardButton(
+        text=f"{_unit_button_emoji(u, battle.battle)} {u.fighter_name} · {u.current_health}/{u.max_health}",
+        callback_data=f"pvp:act:{u.unit_id}",
+    )] for u in pending]
+    rows.append([InlineKeyboardButton(text="🚪 Сдаться", callback_data="pvp:forfeit")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+async def _pvp_publish_match(match, bot):
+    battle = pvp_runtime.battles.get(match.match_id)
+    if battle is None:
+        return
+    for uid in match.player_ids:
+        text = _pvp_placement_text(battle, uid)
+        markup = _pvp_placement_markup(battle, uid)
+        target = pvp_runtime.messages.get(uid)
+        if target:
+            try:
+                await bot.edit_message_text(text, chat_id=target[0], message_id=target[1], reply_markup=markup, parse_mode="HTML")
+                continue
+            except Exception:
+                pass
+        message = await bot.send_message(uid, text, reply_markup=markup, parse_mode="HTML")
+        pvp_runtime.attach_message(uid, uid, message.message_id, bot)
+
+
+async def _pvp_refresh_match(match, bot):
+    battle = pvp_runtime.battles.get(match.match_id)
+    if battle is None:
+        return
+    for uid in match.player_ids:
+        target = pvp_runtime.messages.get(uid)
+        if not target:
+            continue
+        if match.phase == "placement":
+            text = _pvp_placement_text(battle, uid)
+            markup = _pvp_placement_markup(battle, uid)
+        elif match.phase == "battle":
+            text = _pvp_battle_text(battle, uid)
+            markup = _pvp_battle_markup(battle, uid)
+        else:
+            continue
+        try:
+            await bot.edit_message_text(text, chat_id=target[0], message_id=target[1], reply_markup=markup, parse_mode="HTML")
+        except Exception:
+            logger.debug("Не удалось обновить PvP-экран %s", uid, exc_info=True)
+
+
 @router.callback_query(F.data == "pvp:search")
-async def pvp_search_not_ready(c: CallbackQuery, db_pool):
-    # Не ставим игрока в очередь, пока PvP-бой не подключён к общему
-    # движку действий: иначе соперники попадут в матч, из которого нельзя играть.
+async def pvp_search(c: CallbackQuery, db_pool):
     active_session = await _get_or_restore_session(c.from_user.id, db_pool)
     if active_session is not None:
         return await c.answer("Сначала заверши или отмени текущий бой.", show_alert=True)
     fighters = list(await get_team_battle_stats(db_pool, c.from_user.id))
     if not fighters:
         return await c.answer("Сначала собери команду из бойцов.", show_alert=True)
-    await c.answer(
-        "PvP находится в разработке: поиск соперника пока не запускается.",
-        show_alert=True,
-    )
+    if len(fighters) > 3:
+        fighters = fighters[:3]
+    try:
+        result = await pvp_runtime.enqueue(c.from_user.id, fighters)
+    except ValueError as exc:
+        return await c.answer(str(exc), show_alert=True)
+    await c.answer()
+    if result.status == "queued":
+        message = await c.message.answer(
+            "🔎 <b>ПОИСК СОПЕРНИКА</b>\n\nТы добавлен в очередь PvP. Ожидай второго игрока.",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                [InlineKeyboardButton(text="Отменить поиск", callback_data="pvp:cancelsearch")]
+            ]), parse_mode="HTML",
+        )
+        pvp_runtime.attach_message(c.from_user.id, c.from_user.id, message.message_id, c.bot)
+        return
+    await _pvp_publish_match(result.match, c.bot)
+
+
+@router.callback_query(F.data == "pvp:cancelsearch")
+async def pvp_cancel_search(c: CallbackQuery):
+    if await pvp_runtime.cancel_search(c.from_user.id):
+        await c.answer("Поиск отменён.")
+        return await _edit_message(c.message, "Поиск соперника отменён.")
+    await c.answer("Поиск уже завершён или отменён.", show_alert=True)
+
+
+@router.callback_query(F.data == "pvp:noop")
+async def pvp_noop(c: CallbackQuery):
+    await c.answer()
+
+
+@router.callback_query(F.data.startswith("pvp:select:"))
+async def pvp_select_placement_unit(c: CallbackQuery):
+    current = pvp_runtime.get(c.from_user.id)
+    if current is None:
+        return await c.answer("PvP-матч не найден.", show_alert=True)
+    match, battle = current
+    if match.phase != "placement":
+        return await c.answer("Расстановка завершена.", show_alert=True)
+    unit_id = int(c.data.rsplit(":", 1)[1])
+    if not battle.owns(c.from_user.id, unit_id):
+        return await c.answer("Это не твой боец.", show_alert=True)
+    target = pvp_runtime.messages.get(c.from_user.id)
+    await c.answer()
+    if target:
+        await c.bot.edit_message_text(
+            _pvp_placement_text(battle, c.from_user.id),
+            chat_id=target[0], message_id=target[1],
+            reply_markup=_pvp_placement_markup(battle, c.from_user.id, unit_id),
+            parse_mode="HTML",
+        )
+
+
+@router.callback_query(F.data.startswith("pvp:place:"))
+async def pvp_place_unit(c: CallbackQuery):
+    try:
+        _, _, unit_id, position = c.data.split(":")
+        await pvp_runtime.place(c.from_user.id, int(unit_id), int(position))
+    except (ValueError, RuntimeError) as exc:
+        return await c.answer(str(exc), show_alert=True)
+    await c.answer("Позиция установлена.")
+    current = pvp_runtime.get(c.from_user.id)
+    if current:
+        match, battle = current
+        target = pvp_runtime.messages.get(c.from_user.id)
+        if target:
+            await c.bot.edit_message_text(
+                _pvp_placement_text(battle, c.from_user.id),
+                chat_id=target[0], message_id=target[1],
+                reply_markup=_pvp_placement_markup(battle, c.from_user.id),
+                parse_mode="HTML",
+            )
+
+
+@router.callback_query(F.data == "pvp:confirm")
+async def pvp_confirm_placement(c: CallbackQuery):
+    try:
+        accepted, started, match = await pvp_runtime.confirm_placement(c.from_user.id)
+    except (ValueError, RuntimeError) as exc:
+        return await c.answer(str(exc), show_alert=True)
+    await c.answer("Расстановка подтверждена.")
+    if started:
+        await _pvp_refresh_match(match, c.bot)
+    else:
+        target = pvp_runtime.messages.get(c.from_user.id)
+        if target:
+            await c.bot.edit_message_text(
+                "✅ Расстановка подтверждена. Ожидаем соперника…",
+                chat_id=target[0], message_id=target[1],
+                reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                    [InlineKeyboardButton(text="🚪 Сдаться", callback_data="pvp:forfeit")]
+                ]),
+            )
+
+
+@router.callback_query(F.data.startswith("pvp:act:"))
+async def pvp_choose_action(c: CallbackQuery):
+    current = pvp_runtime.get(c.from_user.id)
+    if current is None:
+        return await c.answer("PvP-матч не найден.", show_alert=True)
+    match, battle = current
+    unit_id = int(c.data.rsplit(":", 1)[1])
+    if match.phase != "battle" or match.current_player_id != c.from_user.id or not battle.owns(c.from_user.id, unit_id):
+        return await c.answer("Сейчас этот боец не может действовать.", show_alert=True)
+    unit = battle.battle.get_unit(unit_id)
+    allies = battle.visible_units(c.from_user.id)
+    enemies = battle.visible_units(match.opponent(c.from_user.id))
+    rows = [
+        [InlineKeyboardButton(text="⚔️ Атака", callback_data=f"pvp:attack:{unit_id}")],
+        [InlineKeyboardButton(text="🛡 Защита", callback_data=f"pvp:defend:{unit_id}")],
+        [InlineKeyboardButton(text="⭐ Супер", callback_data=f"pvp:super:{unit_id}")],
+        [InlineKeyboardButton(text="↩️ Назад", callback_data="pvp:back")],
+    ]
+    await c.answer()
+    target = pvp_runtime.messages.get(c.from_user.id)
+    if target:
+        await c.bot.edit_message_text(
+            f"<b>{unit.fighter_name}</b> · {unit.current_health}/{unit.max_health} HP\nВыбери действие:",
+            chat_id=target[0], message_id=target[1],
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=rows), parse_mode="HTML",
+        )
+
+
+async def _pvp_target_menu(c, unit_id, kind):
+    current = pvp_runtime.get(c.from_user.id)
+    if current is None:
+        return await c.answer("PvP-матч не найден.", show_alert=True)
+    match, battle = current
+    side = "enemy" if kind == "attack" or kind == "super" else battle.side_for(c.from_user.id)
+    targets = battle.visible_units(match.opponent(c.from_user.id)) if side == "enemy" else battle.visible_units(c.from_user.id)
+    rows = [[InlineKeyboardButton(
+        text=f"{u.fighter_name} · {u.current_health}/{u.max_health} HP",
+        callback_data=f"pvp:target:{kind}:{unit_id}:{u.unit_id}",
+    )] for u in targets]
+    rows.append([InlineKeyboardButton(text="↩️ Назад", callback_data=f"pvp:act:{unit_id}")])
+    await c.answer()
+    target = pvp_runtime.messages.get(c.from_user.id)
+    if target:
+        await c.bot.edit_message_text("Выбери цель:", chat_id=target[0], message_id=target[1],
+                                      reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
+
+
+@router.callback_query(F.data.startswith("pvp:attack:"))
+async def pvp_attack_menu(c: CallbackQuery):
+    await _pvp_target_menu(c, int(c.data.rsplit(":", 1)[1]), "attack")
+
+
+@router.callback_query(F.data.startswith("pvp:defend:"))
+async def pvp_defend_menu(c: CallbackQuery):
+    await _pvp_target_menu(c, int(c.data.rsplit(":", 1)[1]), "defend")
+
+
+@router.callback_query(F.data.startswith("pvp:super:"))
+async def pvp_super_menu(c: CallbackQuery):
+    await _pvp_target_menu(c, int(c.data.rsplit(":", 1)[1]), "super")
+
+
+@router.callback_query(F.data.startswith("pvp:target:"))
+async def pvp_apply_action(c: CallbackQuery):
+    try:
+        _, _, kind, unit_id, target_id = c.data.split(":")
+        unit_id, target_id = int(unit_id), int(target_id)
+        if kind == "attack":
+            result, battle, status = await pvp_runtime.act(c.from_user.id, unit_id, target_id)
+        elif kind == "defend":
+            result, battle, status = await pvp_runtime.defend(c.from_user.id, unit_id, target_id)
+        elif kind == "super":
+            result, battle, status = await pvp_runtime.super(c.from_user.id, unit_id, target_id)
+        else:
+            raise ValueError("Неизвестное действие.")
+    except (ValueError, RuntimeError) as exc:
+        return await c.answer(str(exc), show_alert=True)
+    await c.answer("Действие выполнено.")
+    current = pvp_runtime.get(c.from_user.id)
+    if current:
+        match, _ = current
+        await _pvp_refresh_match(match, c.bot)
+    elif status == "finished":
+        # Match cleanup has already happened; report through the retained object
+        # handled by the runtime's completion notification.
+        pass
+
+
+@router.callback_query(F.data == "pvp:back")
+async def pvp_back_to_battle(c: CallbackQuery):
+    current = pvp_runtime.get(c.from_user.id)
+    if current is None:
+        return await c.answer("PvP-матч не найден.", show_alert=True)
+    match, battle = current
+    await c.answer()
+    target = pvp_runtime.messages.get(c.from_user.id)
+    if target:
+        await c.bot.edit_message_text(
+            _pvp_battle_text(battle, c.from_user.id),
+            chat_id=target[0], message_id=target[1],
+            reply_markup=_pvp_battle_markup(battle, c.from_user.id), parse_mode="HTML",
+        )
+
+
+@router.callback_query(F.data == "pvp:forfeit")
+async def pvp_forfeit(c: CallbackQuery):
+    try:
+        match = await pvp_runtime.forfeit(c.from_user.id)
+    except ValueError as exc:
+        return await c.answer(str(exc), show_alert=True)
+    await c.answer("Поражение засчитано.")
+    await pvp_runtime.notify(match, pvp_runtime._result_text(match))
+    await _edit_message(c.message, "🚪 Ты покинул PvP-матч. Тебе засчитано поражение.")
 
 
 @router.message(F.text=="Команда")
