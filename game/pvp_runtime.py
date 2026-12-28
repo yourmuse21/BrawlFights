@@ -149,6 +149,7 @@ class PvpRuntime:
             raise ValueError("Активный PvP-матч не найден.")
         match, _ = current
         await self.manager.forfeit(int(user_id))
+        await self.notify(match, self._result_text(match))
         self._cleanup(match)
         return match
 
