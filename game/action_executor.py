@@ -296,7 +296,11 @@ class ActionExecutor:
         attack_type = action.attack_type
         if attack_type == "normal" and attacker.side == "player" and attacker.fighter_name in {"Наджия"}:
             attack_type = "piercing"
-        if attack_type == "normal" and attacker.side == "player" and attacker.fighter_name == "Вайт":
+        if attack_type == "normal" and attacker.side == "player" and (
+            attacker.fighter_name == "Вайт"
+            or attacker.skin_name == "Кофейный Вайт"
+        ):
+            # Базовый Вайт и Кофейный Вайт бьют всех врагов без выбора цели.
             attack_type = "all"
         if attack_type == "normal" and attacker.side == "player" and attacker.fighter_name in {"Байрон","Лу","Винс","Спайк","Честер","Айси","Скай"}:
             attack_type = "normal"
