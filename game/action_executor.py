@@ -416,7 +416,7 @@ class ActionExecutor:
                 continue
             # «Занавес» Мортиса: один шанс промаха на всю вражескую атаку,
             # а не отдельный бросок для каждого попадания многократной атаки.
-            dodge = target.effects.get("dodge_chance") if attacker.side == "enemy" else None
+            dodge = target.effects.get("dodge_chance") if (attacker.side == "enemy" or self.battle.is_pvp) else None
             if dodge is not None and random.random() < dodge.power / 100:
                 continue
             if (attacker.side == "player" or self.battle.is_pvp) and attacker.fighter_name == "Ева":
