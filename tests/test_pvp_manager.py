@@ -1,6 +1,7 @@
 import asyncio
 import unittest
 
+import game.pvp as pvp_module
 from game.pvp import PvpManager
 
 
@@ -51,6 +52,43 @@ class PvpManagerTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError):
             await manager.enqueue(1)
         await manager.shutdown()
+
+    async def test_placement_timeout_cancels_match_without_loser(self):
+        old = pvp_module.PLACEMENT_SECONDS
+        pvp_module.PLACEMENT_SECONDS = 0.01
+        try:
+            manager = PvpManager()
+            await manager.enqueue(31)
+            _, match = await manager.enqueue(32)
+            await asyncio.sleep(0.04)
+            self.assertEqual(match.phase, "finished")
+            self.assertIsNone(match.winner_id)
+            self.assertIsNone(match.loser_id)
+            self.assertIsNone(manager.get_match(31))
+            await manager.shutdown()
+        finally:
+            pvp_module.PLACEMENT_SECONDS = old
+
+    async def test_turn_timeout_awards_win_to_opponent(self):
+        old_place, old_turn = pvp_module.PLACEMENT_SECONDS, pvp_module.TURN_SECONDS
+        pvp_module.PLACEMENT_SECONDS = 1
+        pvp_module.TURN_SECONDS = 0.01
+        try:
+            manager = PvpManager()
+            await manager.enqueue(41)
+            _, match = await manager.enqueue(42)
+            await manager.confirm_placement(41)
+            await manager.confirm_placement(42)
+            loser = match.current_player_id
+            winner = match.opponent(loser)
+            await asyncio.sleep(0.04)
+            self.assertEqual(match.phase, "finished")
+            self.assertEqual(match.loser_id, loser)
+            self.assertEqual(match.winner_id, winner)
+            self.assertIsNone(manager.get_match(41))
+            await manager.shutdown()
+        finally:
+            pvp_module.PLACEMENT_SECONDS, pvp_module.TURN_SECONDS = old_place, old_turn
 
 
 if __name__ == "__main__":
