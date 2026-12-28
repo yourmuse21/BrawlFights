@@ -2694,6 +2694,9 @@ async def pvp_search(c: CallbackQuery, db_pool):
 
 @router.callback_query(F.data == "pvp:cancelsearch")
 async def pvp_cancel_search(c: CallbackQuery):
+    current_message = pvp_runtime.messages.get(c.from_user.id)
+    if current_message is None or c.message is None or current_message[1] != c.message.message_id:
+        return await c.answer("Эта кнопка поиска уже неактуальна.", show_alert=True)
     if await pvp_runtime.cancel_search(c.from_user.id):
         await c.answer("Поиск отменён.")
         return await _edit_message(c.message, "Поиск соперника отменён.")
