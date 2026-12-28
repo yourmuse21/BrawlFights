@@ -27,7 +27,7 @@
 PvP match state and timers are currently in process memory. A bot process restart clears the queue and active matches; active matches are not restored from PostgreSQL yet. This is an explicit limitation of this test build.
 
 ## Verification
-- GitHub Actions Python compile step succeeded on the preceding PvP integration commit.
-- PvP manager, battle, and runtime tests passed in the full test run: 394 passed overall.
-- The repository-wide suite still reports 60 failures in existing non-PvP tests. Those failures were present in earlier development-branch runs as well; the full suite is therefore not green.
-- The most recent UI/attack refinements need a fresh CI run before this build can be called fully verified.
+- GitHub Actions Python compile step succeeded on the latest PvP integration run.
+- PvP manager, battle, and runtime tests passed in the latest run: 398 tests passed overall, including the second-player skin/super, attack handoff, private placement, and end-turn checks.
+- The repository-wide suite still reports 60 failures in existing non-PvP tests. The same 60-failure baseline appeared in earlier development-branch runs; the full repository suite is therefore not green.
+- Telegram UI handlers compile successfully, but the build has not yet been tested live by two Telegram accounts.
