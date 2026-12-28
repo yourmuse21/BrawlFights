@@ -419,6 +419,21 @@ class Battle:
         if any(e.get("id") == "dodge" and random.random() < 0.05 for e in target.gear_effects):
             return 0
 
+        # Телохранитель Вольта: 40% шанс перенаправить в него
+        # прямую атаку по защищённому союзнику.
+        bodyguard = target.effects.get("volt_bodyguard")
+        if (
+            attacker.side != target.side
+            and bodyguard is not None
+            and random.random() < bodyguard.power / 100
+        ):
+            protector = self.get_unit(bodyguard.source_id)
+            if protector is not None and protector.is_alive and protector.side == target.side:
+                self.last_attacker_id = attacker_id
+                if attacker.side == "enemy" and protector.side == "player":
+                    self.last_enemy_attacker_id = attacker_id
+                return self.apply_damage(protector.unit_id, damage)
+
         # Блокируем до реакций цели: защищённое действие не должно
         # вызывать контратаки, отражение или другие эффекты попадания.
         if self._block_nadjiya_outgoing_damage(
