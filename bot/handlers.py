@@ -2797,7 +2797,8 @@ async def _pvp_target_menu(c, unit_id, kind):
     match, battle = current
     if kind == "attack":
         actor = battle.battle.get_unit(int(unit_id))
-        targets = get_available_targets(battle.battle, actor, attack_type="normal") if actor else []
+        attack_type = battle.attack_type_for(actor) if actor else "normal"
+        targets = get_available_targets(battle.battle, actor, attack_type=attack_type) if actor else []
     elif kind == "defend":
         targets = battle.visible_units(c.from_user.id)
     else:
@@ -2816,7 +2817,23 @@ async def _pvp_target_menu(c, unit_id, kind):
 
 @router.callback_query(F.data.startswith("pvp:attack:"))
 async def pvp_attack_menu(c: CallbackQuery):
-    await _pvp_target_menu(c, int(c.data.rsplit(":", 1)[1]), "attack")
+    unit_id = int(c.data.rsplit(":", 1)[1])
+    current = pvp_runtime.get(c.from_user.id)
+    if current is None:
+        return await c.answer("PvP-матч не найден.", show_alert=True)
+    match, battle = current
+    unit = battle.battle.get_unit(unit_id)
+    if unit is not None and battle.attack_type_for(unit) == "all":
+        try:
+            result, shared, status = await pvp_runtime.act(c.from_user.id, unit_id, None)
+        except (ValueError, RuntimeError) as exc:
+            return await c.answer(str(exc), show_alert=True)
+        await c.answer("Массовая атака выполнена.")
+        current = pvp_runtime.get(c.from_user.id)
+        if current:
+            await _pvp_refresh_match(current[0], c.bot)
+        return
+    await _pvp_target_menu(c, unit_id, "attack")
 
 
 @router.callback_query(F.data.startswith("pvp:defend:"))
