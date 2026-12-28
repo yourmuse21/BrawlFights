@@ -85,6 +85,27 @@ class PvpBattleRuntimeTests(unittest.TestCase):
         self.assertIsNotNone(result)
         self.assertLess(target.current_health, before)
 
+    def test_delayed_event_without_explicit_side_uses_enemy_source_side(self):
+        from game.abilities import advance_delayed_events
+
+        match = PvpBattle.create(12, (1101, 1202), {
+            1101: [fighter("Шелли")],
+            1202: [fighter("Фрэнк")],
+        })
+        target = match.visible_units(1101)[0]
+        source = match.visible_units(1202)[0]
+        before = target.current_health
+        match.battle.delayed_events.append({
+            "kind": "frank_basic_charge",
+            "source_id": source.unit_id,
+            "target_id": target.unit_id,
+            "remaining_rounds": 1,
+            "total_rounds": 2,
+        })
+        advance_delayed_events(match.battle, side="enemy")
+        self.assertLess(target.current_health, before)
+        self.assertEqual(match.battle.delayed_events, [])
+
     def test_super_meters_are_independent_between_pvp_teams(self):
         match = self.make_battle()
         match.battle.charge_super(1, 60)
