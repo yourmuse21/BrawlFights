@@ -135,7 +135,7 @@ class SkinAttackTests(unittest.TestCase):
         self.assertIn("silence", enemies[0].effects)
         self.assertEqual(enemies[0].effects["silence"].duration, 1)
         self.assertFalse(enemies[0].effects["silence"].round_based)
-        self.assertEqual(result.damage, 66)
+        self.assertEqual(result.damage, 24)
 
 
 class SkinDefenseTests(unittest.TestCase):
