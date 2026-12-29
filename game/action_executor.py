@@ -296,6 +296,9 @@ class ActionExecutor:
         attack_type = action.attack_type
         if attack_type == "normal" and (attacker.side == "player" or self.battle.is_pvp) and attacker.fighter_name in {"Наджия"}:
             attack_type = "piercing"
+        if attack_type == "normal" and (attacker.side == "player" or self.battle.is_pvp) and attacker.skin_name == "Бревновогодний Спайк":
+            # Скин выбирает любую цель, а затем поражает всю её горизонталь.
+            attack_type = "piercing"
         if attack_type == "normal" and (attacker.side == "player" or self.battle.is_pvp) and (
             attacker.fighter_name == "Вайт"
             or attacker.skin_name == "Кофейный Вайт"
