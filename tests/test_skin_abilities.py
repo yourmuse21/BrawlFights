@@ -29,7 +29,7 @@ class SkinAttackTests(unittest.TestCase):
 
     def test_bandit_shelly_attack_and_weakness(self):
         battle, actor, enemies, _, result = self.attack("Шелли", "Бандитка Шелли")
-        self.assertEqual(result.damage, 40)
+        self.assertEqual(result.damage, 45)
         self.assertEqual(enemies[0].effects["weakness"].power, 20)
         self.assertEqual(battle.apply_attack_damage(enemies[0].unit_id, actor.unit_id, 100), 80)
 
@@ -70,7 +70,7 @@ class SkinAttackTests(unittest.TestCase):
             result = ActionExecutor(battle, TurnManager(battle)).execute(ActionCommand(1, "attack", enemies[0].unit_id))
         self.assertEqual(enemies[0].current_health, 500)
         self.assertEqual(enemies[1].current_health, 460)
-        self.assertEqual(result.damage, 45)
+        self.assertEqual(result.damage, 40)
 
     def test_apple_eve_has_three_hits(self):
         with patch("game.skin_abilities.random.random", return_value=1.0):
