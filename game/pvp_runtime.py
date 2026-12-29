@@ -77,12 +77,7 @@ class PvpRuntime:
             self.teams[bot_id] = [dict(row) for row in bot_fighters]
             self.bot_players.add(bot_id)
             try:
-                status, match = await self.manager.enqueue(user_id)
-                if status != "queued":
-                    raise RuntimeError("Не удалось создать очередь тестового матча.")
-                status, match = await self.manager.enqueue(bot_id)
-                if status != "matched" or match is None:
-                    raise RuntimeError("Не удалось создать тестовый PvP-матч.")
+                match = await self.manager.create_private_match(user_id, bot_id)
                 self.battles[match.match_id] = PvpBattle.create(
                     match.match_id, match.player_ids,
                     {uid: self.teams[uid] for uid in match.player_ids},
@@ -96,11 +91,11 @@ class PvpRuntime:
                     raise RuntimeError("Не удалось подтвердить расстановку бота.")
                 return PvpQueueResult("matched", match)
             except Exception:
-                await self.manager.cancel_search(user_id)
-                await self.manager.cancel_search(bot_id)
                 match = self.manager.get_match(user_id)
                 if match is not None:
                     await self.manager.finish_match(match, None, None)
+                self.battles.pop(match.match_id, None) if match is not None else None
+                self._match_locks.pop(match.match_id, None) if match is not None else None
                 self.teams.pop(user_id, None)
                 self.teams.pop(bot_id, None)
                 self.bot_players.discard(bot_id)
