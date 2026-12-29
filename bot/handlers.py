@@ -2624,7 +2624,9 @@ def _pvp_battle_text(battle, user_id):
         "Поле и состояние обеих команд обновляются после каждого действия.",
     ]
 
-    for side, title in ((own_side, "🟦 ТВОЯ КОМАНДА"), (enemy_side, "🟥 КОМАНДА СОПЕРНИКА")):
+    enemy_id = battle.player_ids[0] if enemy_side == "player" else battle.player_ids[1]
+    enemy_title = "🟥 КОМАНДА БОТА" if enemy_id in pvp_runtime.bot_players else "🟥 КОМАНДА СОПЕРНИКА"
+    for side, title in ((own_side, "🟦 ТВОЯ КОМАНДА"), (enemy_side, enemy_title)):
         lines.append("\n" + title)
         units = sorted(
             (u for u in battle.battle.units.values() if u.side == side and not u.is_summon),
@@ -2660,7 +2662,11 @@ def _pvp_battle_text(battle, user_id):
                 f"❤️ {unit.current_health}/{unit.max_health} HP · клетка {position}{effect_text}"
             )
 
-    lines.append("\n" + ("🟢 ТВОЙ ХОД" if current_id == user_id else "⌛ ХОД СОПЕРНИКА"))
+    turn_label = (
+        "🟢 ТВОЙ ХОД" if current_id == user_id
+        else ("🤖 ХОД БОТА" if current_id in pvp_runtime.bot_players else "⌛ ХОД СОПЕРНИКА")
+    )
+    lines.append("\n" + turn_label)
     if current_id == user_id:
         lines.append("Выбери своего бойца на поле кнопками ниже.")
     else:
