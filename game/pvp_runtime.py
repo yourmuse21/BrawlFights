@@ -334,6 +334,12 @@ class PvpRuntime:
             self.bot_players.discard(uid)
 
     async def shutdown(self) -> None:
+        tasks = list(self.bot_tasks.values())
+        for task in tasks:
+            task.cancel()
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
+        self.bot_tasks.clear()
         await self.manager.shutdown()
         self.battles.clear()
         self._match_locks.clear()
