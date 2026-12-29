@@ -33,15 +33,16 @@ class TargetingTests(unittest.TestCase):
         self.battle.add_unit(enemy)
         return enemy
 
-    def test_can_select_target_behind_frontline(self):
-        front = self.add_enemy(2, 16)
-        behind = self.add_enemy(3, 21)
+    def test_normal_target_list_contains_only_front_enemy(self):
+        # Игрок находится сверху: нижний враг в колонке является передним.
+        front = self.add_enemy(2, 21)
+        self.add_enemy(3, 16)
 
         targets = get_available_targets(self.battle, self.player)
 
         self.assertEqual(
             [unit.unit_id for unit in targets],
-            [front.unit_id, behind.unit_id],
+            [front.unit_id],
         )
 
     def test_normal_attack_hits_frontline_instead_of_selected_target(self):

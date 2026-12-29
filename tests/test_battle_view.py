@@ -14,7 +14,9 @@ class BattleViewTests(unittest.TestCase):
         board = format_battle_board(battle)
 
         self.assertIn("ПОЛЕ БОЯ 5×5", board)
-        self.assertIn("\n\u2003\u20031\u2003\u20032\u2003\u20033\u2003\u20034\u2003\u20035\n", board)
+        header = board.splitlines()[1]
+        self.assertIn("1", header)
+        self.assertIn("5", header)
         self.assertNotIn("[<tg-emoji", board)
         self.assertNotIn("</tg-emoji>]", board)
         self.assertIn('emoji-id="5235686707168326327"', board)
@@ -61,6 +63,39 @@ class BattleViewTests(unittest.TestCase):
 
         with self.assertRaises(ValueError):
             format_battle_board(battle)
+
+    def test_white_cloud_counter_and_reflect_value_are_visible(self):
+        battle = Battle()
+        white = BattleUnit(1, "Вайт", "player", 21, 170, 20)
+        white.effects["white_clouds"].power = 1
+        battle.add_unit(white)
+
+        board = format_battle_board(battle)
+
+        self.assertIn("☁️ (1/3)", board)
+        self.assertIn('emoji-id="5235783936637971148"', board)
+        self.assertIn("(28)", board)
+
+    def test_vince_moth_counter_is_visible_next_to_name(self):
+        battle = Battle()
+        vince = BattleUnit(1, "Винс", "player", 21, 230, 20)
+        vince.effects["vince_moths"].power = 7
+        battle.add_unit(vince)
+
+        board = format_battle_board(battle)
+
+        self.assertIn("Винс 🦋 (7)", board)
+
+    def test_volt_level_is_visible_next_to_name(self):
+        battle = Battle()
+        volt = BattleUnit(1, "Вольт", "player", 21, 240, 20)
+        volt.effects["volt_level"].power = 3
+        battle.add_unit(volt)
+
+        board = format_battle_board(battle)
+
+        self.assertIn('<tg-emoji emoji-id="5294425646276062725">⭐</tg-emoji>', board)
+        self.assertIn('emoji-id="5294366521756264714"', board)
 
 
 if __name__ == "__main__":

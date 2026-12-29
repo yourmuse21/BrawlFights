@@ -14,6 +14,7 @@ class Effect:
     source_id: int | None = None
     round_based: bool = False
     skip_first_tick: bool = False
+    max_power: int | None = None
 
     def __post_init__(self):
         if not isinstance(self.name, str) or not self.name.strip():
@@ -85,6 +86,18 @@ class BattleUnit:
                 raise ValueError("Некорректная область занимаемых клеток.")
 
         self.is_alive = self.current_health > 0
+        if self.side in ("player", "enemy"):
+            # Бубенцы Честера и облака Вайта — механики только базовых
+            # бойцов. Скины не должны получать эти служебные эффекты:
+            # они также отображаются в статусах/возле имени бойца.
+            if self.skin_name != "default":
+                self.effects.pop("chester_bells", None)
+                self.effects.pop("white_clouds", None)
+
+            if self.fighter_name == "Вольт": self.effects.setdefault("volt_level", Effect("volt_level",999,1,self.unit_id))
+            elif self.fighter_name == "Честер" and self.skin_name == "default": self.effects.setdefault("chester_bells", Effect("chester_bells",999,1,self.unit_id))
+            elif self.fighter_name == "Винс": self.effects.setdefault("vince_moths", Effect("vince_moths",999,1,self.unit_id))
+            elif self.fighter_name == "Вайт" and self.skin_name == "default": self.effects.setdefault("white_clouds", Effect("white_clouds",999,0,self.unit_id))
 
 
 class Battle:
@@ -97,6 +110,7 @@ class Battle:
         self.super_charge_per_attack = 9
         # Единая шкала суперспособности всей команды игрока.
         self.team_super_charge = 0
+        self.team_super_charges = {"player": 0, "enemy": 0}
         self.is_finished = False
         self.winner: Side | None = None
         self.campaign_level: int | None = None
@@ -107,8 +121,13 @@ class Battle:
         self.unit_action_counts: dict[int, int] = {}
         self.lucky_drop_earned: bool = False
         self.delayed_events: list[dict] = []
+        self.last_attacker_id: int | None = None
+        # Последний противник, который реально атаковал бойца нашей стороны.
+        # Используется турелью Айси в начале следующей фазы игрока.
+        self.last_enemy_attacker_id: int | None = None
         # Endless mode suppresses the normal victory condition when a wave is cleared.
         self.endless_mode: bool = False
+        self.is_pvp: bool = False
 
     def add_unit(self, unit: BattleUnit) -> None:
         if self.is_finished:
@@ -224,17 +243,55 @@ class Battle:
 
         return None
 
+    def _block_nadjiya_outgoing_damage(
+        self, target_id: int, damage: int, fallback_source_id: int | None = None,
+    ) -> bool:
+        """Блокирует урон от действия союзника под «Хладнокровием»."""
+        if damage <= 0:
+            return False
+
+        active_id = getattr(self, "_active_action_source_id", None)
+        candidates = []
+        if active_id is not None:
+            candidates.append(self.get_unit(active_id))
+        if fallback_source_id is not None and fallback_source_id != active_id:
+            candidates.append(self.get_unit(fallback_source_id))
+
+        source = next((
+            unit for unit in candidates
+            if unit is not None
+            and unit.is_alive
+            and unit.unit_id != target_id
+            and unit.effects.get("nadjiya_cold_blood") is not None
+        ), None)
+        if source is None:
+            return False
+
+        protection = source.effects["nadjiya_cold_blood"]
+        nadjiya = self.get_unit(protection.source_id) if protection.source_id is not None else None
+        if nadjiya is not None and nadjiya.is_alive:
+            pending = nadjiya.effects.get("nadjiya_snake_damage_pending")
+            blocked = (pending.power if pending is not None else 0) + damage
+            nadjiya.effects["nadjiya_snake_damage_pending"] = Effect(
+                "nadjiya_snake_damage_pending", 999, blocked, nadjiya.unit_id
+            )
+        return True
+
     def apply_damage(
         self,
-    target_id: int,
+        target_id: int,
         damage: int,
     ) -> int:
         if damage < 0:
             raise ValueError("Урон не может быть отрицательным.")
 
         target = self.get_unit(target_id)
-
         if target is None or not target.is_alive:
+            return 0
+
+        # Общий перехват для способностей, которые вызывают apply_damage
+        # напрямую, не проходя через расчёт обычной атаки.
+        if self._block_nadjiya_outgoing_damage(target_id, damage):
             return 0
 
         actual_damage = damage
@@ -259,6 +316,17 @@ class Battle:
                 actual_damage * (100 - shield.power)
             ) // 100
 
+        # Поглощающий щит принимает урон после процентного снижения.
+        # Его power — оставшаяся прочность; max_power нужен для отображения.
+        for key, shield in list(target.effects.items()):
+            if shield.name not in {"flat_shield", "icy_shield"} or actual_damage <= 0:
+                continue
+            absorbed = min(actual_damage, shield.power)
+            shield.power -= absorbed
+            actual_damage -= absorbed
+            if shield.power <= 0:
+                target.effects.pop(key, None)
+
         # Эль Примо принимает указанную долю урона вместо защищаемого союзника.
         intercept = target.effects.get("damage_intercept")
         if intercept is not None and intercept.source_id is not None and actual_damage > 0:
@@ -282,7 +350,7 @@ class Battle:
 
         # Пассивные способности Эль Примо и Фрэнка: +5% заряда
         # за каждый отдельный фактически полученный урон.
-        if actual_damage > 0 and target.side == "player" and target.fighter_name in {"Эль Примо", "Фрэнк"}:
+        if actual_damage > 0 and (target.side == "player" or self.is_pvp) and target.fighter_name in {"Эль Примо", "Фрэнк"}:
             self.charge_super(target.unit_id, 5)
 
         # Пассивка Кайдзю: при первом достижении половины здоровья
@@ -307,8 +375,11 @@ class Battle:
         self.check_victory()
         return actual_damage
 
-    def apply_attack_damage(self, attacker_id: int, target_id: int, base_damage: int, *, check_dodge: bool = True) -> int:
-        """Наносит прямой урон с учётом ярости, пассивки Шелли и оружия."""
+    def apply_attack_damage(
+        self, attacker_id: int, target_id: int, base_damage: int, *,
+        check_dodge: bool = True, _allow_rudo_counterattack: bool = True,
+    ) -> int:
+        """Наносит прямой урон с учётом ярости, эффектов и экипировки."""
         if base_damage < 0:
             raise ValueError("Урон не может быть отрицательным.")
         attacker = self.get_unit(attacker_id)
@@ -320,6 +391,20 @@ class Battle:
         damage = base_damage * 110 // 100 if attacker.rage_active else base_damage
         damage += attacker.damage_bonus
 
+        # Пассивка Шелли: прямые попадания по врагам на той же
+        # горизонтали или вертикали наносят на 50% больше урона.
+        if attacker.fighter_name == "Шелли":
+            same_row = (attacker.position - 1) // 5 == (target.position - 1) // 5
+            same_column = (attacker.position - 1) % 5 == (target.position - 1) % 5
+            if same_row or same_column:
+                damage = damage * 150 // 100
+
+        flat_boost = attacker.effects.get("chester_flat_damage")
+        if flat_boost is not None: damage += flat_boost.power
+        mark = target.effects.get("vince_mark")
+        if attacker.fighter_name == "Винс" and mark is not None:
+            damage = damage * (100 + mark.power) // 100
+
         # Временные усиления и ослабления обычных атак.
         weaknesses = [
             effect for effect in attacker.effects.values()
@@ -328,8 +413,15 @@ class Battle:
         for weakness in weaknesses:
             damage = damage * max(0, 100 - weakness.power) // 100
         boost = attacker.effects.get("damage_boost")
-        if boost is not None:
-            damage = damage * (100 + boost.power) // 100
+        frank_garland_boost = attacker.effects.get("frank_holiday_damage_boost")
+        boost_power = (boost.power if boost is not None else 0) + (
+            frank_garland_boost.power if frank_garland_boost is not None else 0
+        )
+        if boost_power:
+            damage = damage * (100 + boost_power) // 100
+        next_attack_boost = attacker.effects.pop("next_attack_damage_boost", None)
+        if next_attack_boost is not None:
+            damage = damage * (100 + next_attack_boost.power) // 100
 
         # Эффект «Усилитель»: +15% урона при здоровье ниже половины.
         if any(e.get("id") == "amplifier" for e in attacker.gear_effects) and attacker.current_health * 2 < attacker.max_health:
@@ -338,19 +430,6 @@ class Battle:
         if any(e.get("id") == "critical_hit" and random.random() < 0.10 for e in attacker.gear_effects):
             damage = damage * 130 // 100
 
-        # Пассивка Шелли: +50% урона по противнику на той же горизонтали
-        # или вертикали. Применяется ко всем прямым попаданиям, включая
-        # её суперспособность, поскольку способности используют этот метод.
-        if (
-            attacker.side == "player"
-            and attacker.fighter_name == "Шелли"
-            and target.side == "enemy"
-        ):
-            same_row = (attacker.position - 1) // 5 == (target.position - 1) // 5
-            same_column = (attacker.position - 1) % 5 == (target.position - 1) % 5
-            if same_row or same_column:
-                damage = damage * 150 // 100
-
         # Вероятностное уклонение от защитных способностей и экипировки.
         dodge = target.effects.get("dodge_chance")
         if check_dodge and dodge is not None and random.random() < dodge.power / 100:
@@ -358,8 +437,53 @@ class Battle:
         if any(e.get("id") == "dodge" and random.random() < 0.05 for e in target.gear_effects):
             return 0
 
-        actual = self.apply_damage(target_id, damage)
+        # Телохранитель Вольта: 40% шанс перенаправить в него
+        # прямую атаку по защищённому союзнику.
+        bodyguard = target.effects.get("volt_bodyguard")
+        if (
+            attacker.side != target.side
+            and bodyguard is not None
+            and random.random() < bodyguard.power / 100
+        ):
+            protector = self.get_unit(bodyguard.source_id)
+            if protector is not None and protector.is_alive and protector.side == target.side:
+                self.last_attacker_id = attacker_id
+                if self.is_pvp or (attacker.side == "enemy" and protector.side == "player"):
+                    self.last_enemy_attacker_id = attacker_id
+                return self.apply_damage(protector.unit_id, damage)
+
+        # Блокируем до реакций цели: защищённое действие не должно
+        # вызывать контратаки, отражение или другие эффекты попадания.
+        if self._block_nadjiya_outgoing_damage(
+            target.unit_id, damage, fallback_source_id=attacker_id,
+        ):
+            return 0
+
+        self.last_attacker_id = attacker_id
+        if self.is_pvp or (attacker.side == "enemy" and target.side == "player"):
+            self.last_enemy_attacker_id = attacker_id
+        previous_source = getattr(self, "_active_action_source_id", None)
+        if previous_source is None:
+            self._active_action_source_id = attacker_id
+        try:
+            actual = self.apply_damage(target_id, damage)
+        finally:
+            self._active_action_source_id = previous_source
         if actual > 0 and attacker.is_alive:
+            clouds = target.effects.get("white_clouds")
+            if clouds is not None and clouds.power > 0:
+                clouds.power -= 1
+                # Уникальная атака Вайта отражает базовые 28 + бонус его оружия.
+                # Остальные эффекты отражения продолжают наносить фиксированный урон.
+                self.apply_damage(attacker_id, 28 + target.damage_bonus)
+                if clouds.power <= 0: target.effects.pop("white_clouds", None)
+            if target.fighter_name == "Вайт" and target.current_health * 2 < target.max_health and "white_passive_used" not in target.effects:
+                import random
+                allies = [u for u in self.get_alive_units(target.side) if u.unit_id != target.unit_id]
+                if allies:
+                    ally = random.choice(allies)
+                    ally.effects["white_dodge"] = Effect("dodge_chance", 1, 35, target.unit_id, True)
+                    target.effects["white_passive_used"] = Effect("white_passive_used", 1, 0, target.unit_id, True)
             if not self.lucky_drop_earned and any(e.get("id") == "lucky_drop" and random.random() < 0.01 for e in attacker.gear_effects):
                 self.lucky_drop_earned = True
             vamp = attacker.effects.get("damage_vampirism")
@@ -372,7 +496,7 @@ class Battle:
                 self.apply_stun(target.unit_id, 1)
             # «Очищение»: 13% шанс снять положительные эффекты цели.
             if target.is_alive and any(e.get("id") == "cleanse" and random.random() < 0.13 for e in attacker.gear_effects):
-                positive = {"percent_shield", "damage_intercept", "damage_vampirism", "damage_reflect", "negative_immunity"}
+                positive = {"percent_shield", "flat_shield", "damage_intercept", "damage_vampirism", "damage_reflect", "negative_immunity"}
                 for key in list(target.effects):
                     if key in positive:
                         target.effects.pop(key, None)
@@ -384,7 +508,27 @@ class Battle:
             # округлил фактический урон до нуля.
             guard = target.effects.get("venom_guard")
             if guard is not None:
-                self.apply_poison(attacker.unit_id, 2, guard.power)
+                self.apply_poison(attacker.unit_id, 3, guard.power)
+            # Эль Рудо Примо контратакует один раз за действие атакующего,
+            # даже если действие состоит из нескольких отдельных попаданий.
+            rudo = target.effects.get("rudo_counterattack") if _allow_rudo_counterattack else None
+            if rudo is not None and rudo.source_id is not None:
+                protector = self.get_unit(rudo.source_id)
+                marker_key = f"rudo_countered_by_{rudo.source_id}"
+                if (
+                    protector is not None and protector.is_alive
+                    and protector.side != attacker.side
+                    and marker_key not in attacker.effects
+                ):
+                    attacker.effects[marker_key] = Effect(
+                        "rudo_countered", 1, 0, protector.unit_id, True
+                    )
+                    self.apply_attack_damage(
+                        protector.unit_id, attacker.unit_id,
+                        protector.attack * rudo.power // 100,
+                        check_dodge=False,
+                        _allow_rudo_counterattack=False,
+                    )
             reflect = target.effects.get("damage_reflect")
             if reflect is not None:
                 self.apply_damage(attacker.unit_id, reflect.power)
@@ -412,62 +556,71 @@ class Battle:
 
         return target.current_health - old_health
 
-    def charge_super(
-        self,
-        unit_id: int,
-        amount: int | None = None,
-    ) -> int:
+    def charge_super(self, unit_id: int, amount: int | None = None) -> int:
         unit = self.get_unit(unit_id)
-
-        if unit is None or not unit.is_alive:
+        if unit is None or not unit.is_alive or "stun" in unit.effects:
             return 0
-
-        if "stun" in unit.effects:
-            return 0
-
         charge = self.super_charge_per_attack if amount is None else amount
         if any(e.get("id") == "supercharged" for e in unit.gear_effects):
             charge += 3
         if charge < 0:
             raise ValueError("Заряд не может быть отрицательным.")
-
+        if self.is_pvp:
+            old = self.get_team_super_charge(unit.side)
+            new = min(100, old + charge)
+            self.team_super_charges[unit.side] = new
+            for ally in self.units.values():
+                if ally.side == unit.side:
+                    ally.super_charge = new
+            return new - old
         if unit.side == "player":
-            old_charge = self.get_team_super_charge()
-            self.team_super_charge = min(100, old_charge + charge)
-            # Оставляем поле BattleUnit для совместимости со старыми
-            # сохранениями и интерфейсом, но у всех союзников оно одинаковое.
+            old = self.get_team_super_charge("player")
+            self.team_super_charge = min(100, old + charge)
             for ally in self.units.values():
                 if ally.side == "player":
                     ally.super_charge = self.team_super_charge
-            return self.team_super_charge - old_charge
+            return self.team_super_charge - old
+        old = unit.super_charge
+        unit.super_charge = min(100, old + charge)
+        return unit.super_charge - old
 
-        old_charge = unit.super_charge
-        unit.super_charge = min(100, old_charge + charge)
-        return unit.super_charge - old_charge
-
-    def get_team_super_charge(self) -> int:
-        """Возвращает общий заряд, учитывая старые сохранения/прямые присваивания."""
-        legacy = max(
-            (u.super_charge for u in self.units.values() if u.side == "player"),
-            default=0,
-        )
-        self.team_super_charge = max(self.team_super_charge, legacy)
-        self.team_super_charge = min(100, self.team_super_charge)
+    def get_team_super_charge(self, side: str = "player") -> int:
+        if side not in ("player", "enemy"):
+            raise ValueError("Неизвестная сторона команды.")
+        if self.is_pvp:
+            value = max(self.team_super_charges.get(side, 0),
+                        max((u.super_charge for u in self.units.values() if u.side == side), default=0))
+            value = min(100, value)
+            self.team_super_charges[side] = value
+            for ally in self.units.values():
+                if ally.side == side:
+                    ally.super_charge = value
+            return value
+        if side == "enemy":
+            return max((u.super_charge for u in self.units.values() if u.side == side), default=0)
+        legacy = max((u.super_charge for u in self.units.values() if u.side == "player"), default=0)
+        self.team_super_charge = min(100, max(self.team_super_charge, legacy))
         for ally in self.units.values():
             if ally.side == "player":
                 ally.super_charge = self.team_super_charge
         return self.team_super_charge
 
-    def reset_team_super_charge(self, amount: int = 0) -> None:
-        self.team_super_charge = max(0, min(100, int(amount)))
+    def reset_team_super_charge(self, amount: int = 0, side: str = "player") -> None:
+        value = max(0, min(100, int(amount)))
+        if self.is_pvp:
+            self.team_super_charges[side] = value
+        elif side == "player":
+            self.team_super_charge = value
         for ally in self.units.values():
-            if ally.side == "player":
-                ally.super_charge = self.team_super_charge
+            if ally.side == side:
+                ally.super_charge = value
 
-    def apply_stun(self, target_id: int, duration: int = 1) -> bool:
+    def apply_stun(
+        self, target_id: int, duration: int = 1, source_id: int | None = None
+    ) -> bool:
         return self._apply_effect(
             target_id,
-            Effect(name="stun", duration=duration),
+            Effect(name="stun", duration=duration, source_id=source_id),
         )
 
     def apply_poison(
@@ -504,8 +657,18 @@ class Battle:
         # Иммунитет Фрэнка блокирует новые отрицательные эффекты.
         if effect.name in {"poison", "stun", "burn", "slow", "weakness", "silence", "blind", "freeze", "bleed", "damage_taken_up"} and "negative_immunity" in target.effects:
             return False
-        # Повторное наложение заменяет эффект,
-        # а не складывает его длительность или силу.
+        # Поглощающие щиты складываются: сохраняем остаток прочности
+        # и увеличиваем максимальную прочность на величину нового щита.
+        if effect.name == "flat_shield":
+            existing = target.effects.get("flat_shield")
+            if existing is not None:
+                existing.power += effect.power
+                existing.max_power = (existing.max_power if existing.max_power is not None else existing.power - effect.power) + (
+                    effect.max_power if effect.max_power is not None else effect.power
+                )
+                existing.duration = max(existing.duration, effect.duration)
+                return True
+        # Для остальных эффектов повторное наложение заменяет предыдущий.
         target.effects[effect.name] = effect
         return True
 
@@ -547,11 +710,17 @@ class Battle:
         damage_results = []
 
         if poison is not None:
-            damage = self.apply_damage(unit_id, poison.power)
+            poison_damage = poison.power * 80 // 100 if unit.fighter_name == "Наджия" else poison.power
+            damage = self.apply_damage(unit_id, poison_damage)
             damage_results.append(damage)
 
             if not unit.is_alive:
                 return damage_results
+
+        from game.new_fighters import tick_new_effects
+        extra_damage = tick_new_effects(self, unit)
+        if extra_damage: damage_results.append(extra_damage)
+        if not unit.is_alive: return damage_results
 
         for effect_name in list(unit.effects):
             effect = unit.effects[effect_name]
@@ -562,8 +731,12 @@ class Battle:
             if effect.round_based:
                 continue
 
-            # Оглушение уменьшается только при пропуске хода.
-            if effect_name == "stun":
+            if effect.name in {"byron_poison","beach_byron_poison","nadjiya_poison","chester_poison","snake_poison","byron_heal","vince_heal","white_regen"}:
+                continue
+
+            # Оглушение и служебная метка самооглушения Наджии
+            # сохраняются до начала её следующего собственного хода.
+            if effect_name in {"stun", "nadjiya_self_stun"}:
                 continue
 
             if effect.skip_first_tick:
@@ -577,7 +750,7 @@ class Battle:
 
         return damage_results
 
-    def tick_round_effects(self, side: Side = "player") -> None:
+    def tick_round_effects(self, side: Side = "player") -> dict | None:
         """Уменьшает длительность раундовых эффектов после фазы противников."""
         delayed_activations = []
         for unit in self.get_alive_units(side):
@@ -591,8 +764,29 @@ class Battle:
                 effect.duration -= 1
                 if effect.duration <= 0:
                     del unit.effects[key]
+                    # Оглушение от «Ледышки» существует ровно пока действует
+                    # связанный с ним щит. Не трогаем оглушение от иных источников.
+                    if key == "lou_ice_block_shield":
+                        stun = unit.effects.get("stun")
+                        if stun is not None and stun.source_id == effect.source_id:
+                            unit.effects.pop("stun", None)
                     if effect.name == "skin_charge_dynamike":
                         delayed_activations.append((unit.unit_id, effect.power))
+        # Поглощающие щиты союзников теряют 25% максимальной прочности
+        # один раз в начале каждой новой фазы игрока, а не после личного действия.
+        if side == "player" or self.is_pvp:
+            for unit in self.get_alive_units(side):
+                for key, effect in list(unit.effects.items()):
+                    if effect.name not in {"flat_shield", "icy_shield"}:
+                        continue
+                    maximum = effect.max_power if effect.max_power is not None else effect.power
+                    decay = max(1, (maximum * 25 + 99) // 100)
+                    effect.power = max(0, effect.power - decay)
+                    if effect.power <= 0:
+                        unit.effects.pop(key, None)
+
+        from game.new_fighters import tick_new_round_effects
+        automatic_action = tick_new_round_effects(self, side)
         # Активируем отложенные эффекты после уменьшения всех длительностей,
         # чтобы щит и усиление не теряли ход из-за порядка клеток на поле.
         for source_id, target_id in delayed_activations:
@@ -603,8 +797,9 @@ class Battle:
                     "percent_shield", 1, 35, source.unit_id, True
                 )
                 target.effects["damage_boost"] = Effect(
-                    "damage_boost", 1, 10, source.unit_id, True
+                    "damage_boost", 1, 15, source.unit_id, True
                 )
+        return automatic_action
 
     def _on_unit_defeated(self, unit: BattleUnit) -> None:
         # Пассивка «Грязный взрыв» робота в мусорке: при его смерти
@@ -614,8 +809,13 @@ class Battle:
             for ally in list(self.get_alive_units("player")):
                 self.apply_damage(ally.unit_id, 25)
 
-        # Пассивка Мортиса: за смерть любого противника восстанавливает 15% максимального HP.
-        if unit.side == "enemy":
+        # Пассивка Мортиса: за смерть противника восстанавливает 15% HP.
+        if self.is_pvp:
+            mortis_side = "enemy" if unit.side == "player" else "player"
+            for mortis in self.get_alive_units(mortis_side):
+                if mortis.fighter_name == "Мортис":
+                    self.heal(mortis.unit_id, mortis.max_health * 15 // 100)
+        elif unit.side == "enemy":
             for mortis in self.get_alive_units("player"):
                 if mortis.fighter_name == "Мортис":
                     self.heal(mortis.unit_id, mortis.max_health * 15 // 100)

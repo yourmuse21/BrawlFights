@@ -24,11 +24,16 @@ async def register_player(pool,user_id,username,display_name):
                 for currency,amount in (("coins",100),("gems",10)):
                     await c.execute("""INSERT INTO currency_transactions(user_id,currency,operation,amount,balance_after,reason)
                         VALUES($1,$2,'credit',$3,$3,'Стартовый бонус')""",user_id,currency,amount)
-                await _grant_fighter(c,user_id,"Шелли")
                 await c.execute("""INSERT INTO tutorial_progress(user_id,current_step) VALUES($1,'intro')
                     ON CONFLICT(user_id) DO NOTHING""",user_id)
             else:
                 await c.execute("UPDATE players SET username=$2,display_name=$3,updated_at=NOW() WHERE user_id=$1",user_id,username,display_name)
+
+            # Шелли — обязательный стартовый боец. Проверяем при каждом /start,
+            # чтобы восстановить её у аккаунтов, созданных до этой выдачи.
+            # _grant_fighter идемпотентна: повторный /start не создаёт дубликат.
+            await _grant_fighter(c,user_id,"Шелли")
+
             # Поддержка аккаунтов, созданных до внедрения обучения.
             await c.execute("""INSERT INTO tutorial_progress(user_id,current_step)
                 VALUES($1,'intro') ON CONFLICT(user_id) DO NOTHING""", user_id)
@@ -173,10 +178,27 @@ async def get_campaign_progress(pool,user_id):
     async with pool.acquire() as c:
         return await c.fetch("SELECT level_number,is_completed,stars FROM campaign_progress WHERE user_id=$1 ORDER BY level_number",user_id)
 
+SHOP_EXCLUDED_FIGHTERS = ("Айси", "Вайт", "Скай", "Честер")
+TROPHY_ONLY_SKINS = ("Звёздная Шелли", "Эль Рудо Примо", "Поко Старр")
+SHOP_ONLY_80_GEM_SKINS = (
+    "Праздничный Фрэнк", "Сантамайк", "Снеговик Тик",
+    "Хладнокровная Наджия", "Бревновогодний Спайк",
+)
+DROP_EXCLUDED_SKINS = TROPHY_ONLY_SKINS + SHOP_ONLY_80_GEM_SKINS + ("Пингвиненок Айси",)
+
+
+def skin_shop_price(skin_name: str) -> int:
+    return 80 if skin_name in SHOP_ONLY_80_GEM_SKINS else 50
+
+
 async def purchase_fighter(pool,user_id,fighter_name,price=100):
     async with pool.acquire() as c:
         async with c.transaction():
-            fighter_id=await c.fetchval("SELECT fighter_id FROM fighters WHERE name=$1 AND is_available=TRUE",fighter_name)
+            fighter_id=await c.fetchval(
+                "SELECT fighter_id FROM fighters WHERE name=$1 AND is_available=TRUE "
+                "AND name <> ALL($2::text[])",
+                fighter_name, list(SHOP_EXCLUDED_FIGHTERS),
+            )
             if fighter_id is None: raise ValueError("Боец недоступен.")
             owned=await c.fetchval("SELECT EXISTS(SELECT 1 FROM player_fighters WHERE user_id=$1 AND fighter_id=$2)",user_id,fighter_id)
             if owned: raise ValueError("Этот боец уже есть в коллекции.")
@@ -193,14 +215,15 @@ async def purchase_fighter(pool,user_id,fighter_name,price=100):
 
 
 async def get_shop_fighters(pool, user_id):
-    """Только доступные бойцы, которых игрок ещё не получил."""
+    """Бойцы, доступные для покупки; стартовые и Trophy Road бойцы исключены."""
     async with pool.acquire() as c:
         return await c.fetch("""SELECT f.fighter_id, f.name, f.rarity, f.description
             FROM fighters f
-            WHERE f.is_available=TRUE AND f.name NOT IN ('Шелли','Поко')
+            WHERE f.is_available=TRUE
+              AND f.name <> ALL($2::text[])
               AND NOT EXISTS(SELECT 1 FROM player_fighters pf
                              WHERE pf.user_id=$1 AND pf.fighter_id=f.fighter_id)
-            ORDER BY f.name""", user_id)
+            ORDER BY f.name""", user_id, ["Шелли", "Поко", *SHOP_EXCLUDED_FIGHTERS])
 
 
 async def exchange_currency(pool, user_id, from_currency, amount):
@@ -356,8 +379,11 @@ async def equip_item(pool,user_id,item_id,player_fighter_id):
             if item is None: raise ValueError("Предмет не найден.")
             owned=await c.fetchval("SELECT EXISTS(SELECT 1 FROM player_fighters WHERE player_fighter_id=$1 AND user_id=$2)",player_fighter_id,user_id)
             if not owned: raise ValueError("Боец не принадлежит тебе.")
-            await c.execute("UPDATE player_equipment SET is_equipped=FALSE WHERE user_id=$1 AND fighter_id=$2 AND equipment_type=$3",user_id,player_fighter_id,item["equipment_type"])
-            await c.execute("UPDATE player_equipment SET fighter_id=$2,is_equipped=TRUE WHERE player_equipment_id=$1",item_id,player_fighter_id)
+            # Освобождаем слот и снимаем старую привязку: снятый предмет больше не должен
+            # отображаться как назначенный прежнему бойцу в списке переноса.
+            await c.execute("UPDATE player_equipment SET is_equipped=FALSE,fighter_id=NULL WHERE user_id=$1 AND fighter_id=$2 AND equipment_type=$3 AND is_equipped=TRUE",user_id,player_fighter_id,item["equipment_type"])
+            # Если предмет был надет на другого бойца, его fighter_id переназначается сюда.
+            await c.execute("UPDATE player_equipment SET fighter_id=$2,is_equipped=TRUE WHERE player_equipment_id=$1 AND user_id=$3",item_id,player_fighter_id,user_id)
 
 async def upgrade_equipment(pool,user_id,item_id):
     costs={"common":("rare",250),"rare":("epic",400)}
@@ -507,8 +533,9 @@ async def _open_starr_drop(c, user_id, drop_id):
         if kind == "fighter":
             exists = await c.fetchval(
                 """SELECT EXISTS(SELECT 1 FROM fighters f WHERE f.is_available=TRUE
+                   AND f.name <> ALL($2::text[])
                    AND NOT EXISTS(SELECT 1 FROM player_fighters pf WHERE pf.user_id=$1 AND pf.fighter_id=f.fighter_id))""",
-                user_id,
+                user_id, ["Айси", "Вайт", "Скай", "Честер"],
             )
             if not exists:
                 continue
@@ -517,8 +544,9 @@ async def _open_starr_drop(c, user_id, drop_id):
                 """SELECT EXISTS(SELECT 1 FROM skins s
                    JOIN player_fighters pf ON pf.fighter_id=s.fighter_id AND pf.user_id=$1
                    WHERE s.is_default=FALSE
+                     AND s.name <> ALL($2::text[])
                    AND NOT EXISTS(SELECT 1 FROM player_skins ps WHERE ps.user_id=$1 AND ps.skin_id=s.skin_id))""",
-                user_id,
+                user_id, list(DROP_EXCLUDED_SKINS),
             )
             if not exists:
                 continue
@@ -549,8 +577,9 @@ async def _open_starr_drop(c, user_id, drop_id):
         elif kind == "fighter":
             fighter = await c.fetchrow(
                 """SELECT fighter_id,name FROM fighters f WHERE is_available=TRUE
+                   AND f.name <> ALL($2::text[])
                    AND NOT EXISTS(SELECT 1 FROM player_fighters pf WHERE pf.user_id=$1 AND pf.fighter_id=f.fighter_id)
-                   ORDER BY RANDOM() LIMIT 1""", user_id,
+                   ORDER BY RANDOM() LIMIT 1""", user_id, ["Айси", "Вайт", "Скай", "Честер"],
             )
             if fighter is None or not await _grant_fighter(c, user_id, fighter["name"]):
                 raise RuntimeError("Не удалось выдать уникального бойца из Starr Drop.")
@@ -561,8 +590,9 @@ async def _open_starr_drop(c, user_id, drop_id):
                    FROM skins s JOIN fighters f USING(fighter_id)
                    JOIN player_fighters pf ON pf.fighter_id=s.fighter_id AND pf.user_id=$1
                    WHERE s.is_default=FALSE
+                     AND s.name <> ALL($2::text[])
                      AND NOT EXISTS(SELECT 1 FROM player_skins ps WHERE ps.user_id=$1 AND ps.skin_id=s.skin_id)
-                   ORDER BY RANDOM() LIMIT 1""", user_id,
+                   ORDER BY RANDOM() LIMIT 1""", user_id, list(DROP_EXCLUDED_SKINS),
             )
             if skin is None:
                 raise RuntimeError("Не удалось подобрать уникальный скин для принадлежащего бойца.")
@@ -675,7 +705,7 @@ async def get_pending_campaign_starr_drops(pool, user_id):
     async with pool.acquire() as c:
         return await c.fetch(
             """SELECT drop_id,reward_type,reward_data,created_at FROM starr_drops
-               WHERE user_id=$1 AND reward_type IN ('campaign','lucky','shop') AND opened_at IS NULL
+               WHERE user_id=$1 AND reward_type IN ('campaign','lucky','shop','trophy_road') AND opened_at IS NULL
                ORDER BY created_at,drop_id""",
             user_id,
         )
@@ -774,12 +804,19 @@ async def get_owned_skins(pool, user_id):
             FROM player_skins ps JOIN skins s USING(skin_id)
             JOIN fighters f USING(fighter_id) WHERE ps.user_id=$1 ORDER BY f.name,s.name""", user_id)
 
-async def purchase_skin(pool, user_id, skin_id, price=50):
+async def purchase_skin(pool, user_id, skin_id, price=None):
     async with pool.acquire() as c:
         async with c.transaction():
-            skin = await c.fetchrow("SELECT skin_id,name FROM skins WHERE skin_id=$1 AND is_default=FALSE", skin_id)
+            skin = await c.fetchrow(
+                "SELECT skin_id,name FROM skins WHERE skin_id=$1 AND is_default=FALSE "
+                "AND name <> ALL($2::text[])",
+                skin_id, list(TROPHY_ONLY_SKINS + ("Пингвиненок Айси",)),
+            )
             if skin is None:
-                raise ValueError("Скин недоступен.")
+                raise ValueError("Скин недоступен для покупки.")
+            # Цена определяется каталогом на сервере: обычные 50, пять
+            # эксклюзивных зимних скинов — 80 гемов.
+            price = skin_shop_price(skin["name"])
             fighter_owned = await c.fetchval("SELECT EXISTS(SELECT 1 FROM player_fighters WHERE user_id=$1 AND fighter_id=(SELECT fighter_id FROM skins WHERE skin_id=$2))", user_id, skin_id)
             if not fighter_owned:
                 raise ValueError("Сначала открой соответствующего бойца.")
@@ -800,8 +837,11 @@ async def get_skin_catalog(pool, user_id):
         return await c.fetch("""SELECT s.skin_id,s.name,s.description,s.is_default,f.name AS fighter_name,
             EXISTS(SELECT 1 FROM player_skins ps WHERE ps.user_id=$1 AND ps.skin_id=s.skin_id) AS is_owned
             FROM skins s JOIN fighters f USING(fighter_id)
-            WHERE s.is_default=FALSE AND EXISTS(SELECT 1 FROM player_fighters pf WHERE pf.user_id=$1 AND pf.fighter_id=s.fighter_id)
-            ORDER BY f.name,s.skin_id""", user_id)
+            WHERE s.is_default=FALSE
+              AND s.name <> ALL($2::text[])
+              AND f.name <> 'Айси'
+              AND EXISTS(SELECT 1 FROM player_fighters pf WHERE pf.user_id=$1 AND pf.fighter_id=s.fighter_id)
+            ORDER BY f.name,s.skin_id""", user_id, list(TROPHY_ONLY_SKINS + ("Пингвиненок Айси",)))
 
 
 async def get_fighter_skin_options(pool, user_id, fighter_id):
@@ -814,7 +854,9 @@ async def get_fighter_skin_options(pool, user_id, fighter_id):
             FROM player_fighters pf
             JOIN skins s ON s.fighter_id=pf.fighter_id
             WHERE pf.user_id=$1 AND pf.fighter_id=$2
-            ORDER BY s.is_default DESC, s.skin_id""", user_id, fighter_id)
+              AND (s.is_default=TRUE OR s.name <> ALL($3::text[]))
+            ORDER BY s.is_default DESC, s.skin_id""", user_id, fighter_id,
+            list(TROPHY_ONLY_SKINS + ("Пингвиненок Айси",)))
 
 async def set_active_skin(pool, user_id, skin_id):
     async with pool.acquire() as c:
@@ -887,10 +929,11 @@ async def reset_player_progress(pool, user_id):
             await c.execute("DELETE FROM currency_transactions WHERE user_id=$1", user_id)
             await c.execute("DELETE FROM starr_drops WHERE user_id=$1", user_id)
             await c.execute("DELETE FROM player_daily_stats WHERE user_id=$1", user_id)
+            await c.execute("DELETE FROM player_trophy_claims WHERE user_id=$1", user_id)
 
             await c.execute(
                 """UPDATE players
-                   SET coins=100, gems=10, campaign_level=1, updated_at=NOW()
+                   SET coins=100, gems=10, campaign_level=1, trophies=0, pvp_wins=0, pvp_losses=0, updated_at=NOW()
                    WHERE user_id=$1""",
                 user_id,
             )

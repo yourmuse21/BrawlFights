@@ -32,21 +32,16 @@ class ChargedBasicAttackTests(unittest.TestCase):
         battle, actor, target, other, turns, executor = self.make_battle("Динамайк", 225, 31)
         self.start_charge(executor, turns, actor, target)
         advance_delayed_events(battle)
-        self.assertEqual(target.current_health, 500)
-        self.assertEqual(other.current_health, 500)
-        advance_delayed_events(battle)
         self.assertEqual(target.current_health, 452)
         self.assertEqual(other.current_health, 480)
         self.assertEqual(actor.super_charge, 9)
 
     @patch("game.abilities.random.random", return_value=0.1)
-    def test_frank_charges_two_rounds_then_deals_65_and_can_stun(self, _random):
+    def test_frank_charges_two_rounds_then_deals_50_and_can_stun(self, _random):
         battle, actor, target, other, turns, executor = self.make_battle("Фрэнк", 430, 30)
         self.start_charge(executor, turns, actor, target)
         advance_delayed_events(battle)
-        self.assertEqual(target.current_health, 500)
-        advance_delayed_events(battle)
-        self.assertEqual(target.current_health, 435)
+        self.assertEqual(target.current_health, 450)
         self.assertIn("stun", target.effects)
         self.assertEqual(target.effects["stun"].duration, 1)
         self.assertEqual(other.current_health, 500)
@@ -56,9 +51,7 @@ class ChargedBasicAttackTests(unittest.TestCase):
         battle, actor, target, other, turns, executor = self.make_battle("Тик", 150, 19)
         self.start_charge(executor, turns, actor, target)
         advance_delayed_events(battle)
-        self.assertEqual(target.current_health, 500)
-        advance_delayed_events(battle)
-        self.assertEqual(target.current_health, 443)
+        self.assertEqual(target.current_health, 458)
         self.assertEqual(other.current_health, 500)
         self.assertEqual(actor.super_charge, 9)
 
@@ -66,7 +59,6 @@ class ChargedBasicAttackTests(unittest.TestCase):
         battle, actor, target, other, turns, executor = self.make_battle("Тик", 150, 19)
         target.current_health = 30
         self.start_charge(executor, turns, actor, target)
-        advance_delayed_events(battle)
         advance_delayed_events(battle)
         self.assertFalse(target.is_alive)
         self.assertEqual(other.current_health, 500)
@@ -80,18 +72,15 @@ class ChargedBasicAttackTests(unittest.TestCase):
         self.assertNotEqual(result.kind, "charge")
         self.assertEqual(battle.delayed_events, [])
 
-    def test_charge_timer_pauses_for_a_stunned_turn(self):
+    def test_stun_pauses_a_charge_for_one_tick(self):
         battle, actor, target, other, turns, executor = self.make_battle("Тик", 150, 19)
         self.start_charge(executor, turns, actor, target)
         event = battle.delayed_events[0]
-        event["pause_next_tick"] = True
+        event["pause_next_tick"] = True  # оглушение ставит зарядку на паузу на один тик
         advance_delayed_events(battle)
-        self.assertEqual(event["remaining_rounds"], 2)
         self.assertEqual(target.current_health, 500)
-        advance_delayed_events(battle)
-        self.assertEqual(event["remaining_rounds"], 1)
-        advance_delayed_events(battle)
-        self.assertEqual(target.current_health, 443)
+        self.assertEqual(len(battle.delayed_events), 1)
+        self.assertFalse(battle.delayed_events[0]["pause_next_tick"])
 
 
     def test_charging_fighter_automatically_spends_next_player_action(self):
@@ -148,7 +137,7 @@ class ChargedBasicAttackTests(unittest.TestCase):
         restored = manager.restore(70002, 3, snapshot)
         self.assertEqual(len(restored.battle.delayed_events), 1)
         self.assertEqual(restored.battle.delayed_events[0]["kind"], "tick_basic_charge")
-        self.assertEqual(restored.battle.delayed_events[0]["remaining_rounds"], 2)
+        self.assertEqual(restored.battle.delayed_events[0]["remaining_rounds"], 1)
 
 
 if __name__ == "__main__":

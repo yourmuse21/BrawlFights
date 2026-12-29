@@ -1,9 +1,11 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from copy import deepcopy
 from game.battle import Battle, BattleUnit, Effect
 from game.turn_manager import TurnManager
 from game.action_executor import ActionExecutor, ActionCommand
 from game.abilities import register_core_abilities, advance_delayed_events
 from game.defensive_abilities import register_defensive_abilities
+from game.new_fighters import register_new_fighters
 from game.ai import EnemyAI, AIOption
 from game.targeting import get_available_targets
 
@@ -38,6 +40,17 @@ class BattleSession:
     roborrubka_spawns: int = 0
     roborrubka_defeats_awarded: int = 0
     roborrubka_bosses_spawned: int = 0
+    action_history: list[dict] = field(default_factory=list)
+
+    def __setattr__(self, name, value):
+        # Любое обновление последнего действия автоматически попадает
+        # в короткий журнал, включая действия ИИ и автоматические эффекты.
+        if name == "last_action" and value is not None:
+            history = self.__dict__.get("action_history")
+            if isinstance(history, list):
+                history.append(deepcopy(value))
+                del history[:-5]
+        object.__setattr__(self, name, value)
 
     def confirm_placement(self) -> bool:
         """Завершает расстановку и гарантирует чистое начало хода игрока."""
@@ -159,8 +172,108 @@ class BattleSessions:
             "frank_super": 105, "frank_stun_duration": 2,
         })
         register_defensive_abilities(executor)
+        register_new_fighters(executor)
         self.sessions[user_id]=BattleSession(user_id,level,battle,turns,executor,EnemyAI())
         return self.sessions[user_id]
+
+    def create_sandbox_empty(self, user_id):
+        """Создаёт пустое изолированное поле 5×5 для ручной расстановки."""
+        battle = Battle(tutorial=False)
+        battle.campaign_level = 3
+        battle.super_charge_per_attack = 9
+        battle.reset_team_super_charge(100)
+        turns = TurnManager(battle)
+        executor = ActionExecutor(battle, turns)
+        register_core_abilities(executor, {
+            "shelly_super": 70, "shelly_splash": 35,
+            "el_primo_super": 55, "piper_super": 55,
+            "poco_heal_amount": 95, "mortis_super": 50,
+            "frank_super": 105, "frank_stun_duration": 2,
+        })
+        register_defensive_abilities(executor)
+        register_new_fighters(executor)
+        session = BattleSession(user_id, 3, battle, turns, executor, EnemyAI(),
+                                placement_complete=True, mode="sandbox")
+        self.sessions[user_id] = session
+        return session
+
+    def add_sandbox_unit(self, user_id, side, choice, position):
+        """Добавляет выбранного бойца или противника в заданную клетку."""
+        from game.campaign import ENEMY_STATS
+        session = self.get(user_id)
+        if session is None or session.mode != "sandbox":
+            raise ValueError("Активная песочница не найдена.")
+        battle = session.battle
+        if side not in {"player", "enemy"}:
+            raise ValueError("Неизвестная сторона.")
+        position = int(position)
+        if not 1 <= position <= 25:
+            raise ValueError("Клетка должна находиться в пределах поля 1–25.")
+        if battle.get_unit_at(position) is not None:
+            raise ValueError("Эта клетка уже занята.")
+        if side == "player":
+            if not isinstance(choice, dict) or not choice.get("name"):
+                raise ValueError("Не удалось определить бойца.")
+            name = str(choice["name"])
+            unit_id = max((u.unit_id for u in battle.units.values() if u.side == "player"), default=0) + 1
+            unit = BattleUnit(unit_id, name, "player", position,
+                              int(choice["base_health"]), int(choice["base_attack"]),
+                              skin_name=str(choice.get("active_skin_name") or "default"))
+        else:
+            name = str(choice)
+            stats = ENEMY_STATS.get(name)
+            if stats is None:
+                raise ValueError("Такого противника нет в каталоге.")
+            unit_id = max((u.unit_id for u in battle.units.values() if u.side == "enemy"), default=100) + 1
+            unit = BattleUnit(unit_id, name, "enemy", position,
+                              int(stats["health"]), int(stats["attack"]),
+                              attack_hits=int(stats.get("attack_hits", 1)))
+        battle.add_unit(unit)
+        battle.reset_team_super_charge(100)
+        return unit
+
+    def create_sandbox(self, user_id, fighter, enemy):
+        """Создаёт изолированный тестовый бой: один выбранный боец против одного врага."""
+        from game.campaign import ENEMY_STATS
+        if not fighter or not enemy:
+            raise ValueError("Нужно выбрать бойца и противника.")
+        enemy_stats = ENEMY_STATS.get(enemy)
+        if enemy_stats is None:
+            raise ValueError("Такого противника нет в каталоге песочницы.")
+
+        battle = Battle(tutorial=False)
+        battle.campaign_level = 3
+        battle.super_charge_per_attack = 9
+        player_unit = BattleUnit(
+            1, fighter["name"], "player", 21,
+            int(fighter["base_health"]), int(fighter["base_attack"]),
+            skin_name=str(fighter.get("active_skin_name") or "default"),
+        )
+        enemy_unit = BattleUnit(
+            101, enemy, "enemy", 5,
+            int(enemy_stats["health"]), int(enemy_stats["attack"]),
+            attack_hits=int(enemy_stats.get("attack_hits", 1)),
+        )
+        battle.add_unit(player_unit)
+        battle.add_unit(enemy_unit)
+        battle.reset_team_super_charge(100)
+
+        turns = TurnManager(battle)
+        executor = ActionExecutor(battle, turns)
+        register_core_abilities(executor, {
+            "shelly_super": 70, "shelly_splash": 35,
+            "el_primo_super": 55, "piper_super": 55,
+            "poco_heal_amount": 95, "mortis_super": 50,
+            "frank_super": 105, "frank_stun_duration": 2,
+        })
+        register_defensive_abilities(executor)
+        register_new_fighters(executor)
+        session = BattleSession(
+            user_id, 3, battle, turns, executor, EnemyAI(),
+            placement_complete=True, mode="sandbox",
+        )
+        self.sessions[user_id] = session
+        return session
 
     def create_roborrubka(self, user_id, fighters):
         """Создаёт бесконечный бой на базе стандартной боевой системы."""
@@ -293,6 +406,7 @@ class BattleSessions:
             "unit_action_counts": b.unit_action_counts,
             "lucky_drop_earned": b.lucky_drop_earned,
             "last_action": s.last_action,
+            "action_history": s.action_history,
             "placement_complete": s.placement_complete,
             "selected_placement_unit": s.selected_placement_unit,
             "completion_result": s.completion_result,
@@ -302,6 +416,8 @@ class BattleSessions:
             "roborrubka_defeats_awarded": s.roborrubka_defeats_awarded,
             "roborrubka_bosses_spawned": s.roborrubka_bosses_spawned,
             "delayed_events": b.delayed_events,
+            "last_attacker_id": getattr(b, "last_attacker_id", None),
+            "last_enemy_attacker_id": getattr(b, "last_enemy_attacker_id", None),
             "units": [{
                 "unit_id": u.unit_id, "fighter_name": u.fighter_name,
                 "side": u.side, "position": u.position,
@@ -318,7 +434,8 @@ class BattleSessions:
                 "occupied_positions": list(u.occupied_positions),
                 "effects": {name: {"name": e.name, "duration": e.duration,
                     "power": e.power, "source_id": e.source_id,
-                    "round_based": e.round_based, "skip_first_tick": e.skip_first_tick}
+                    "round_based": e.round_based, "skip_first_tick": e.skip_first_tick,
+                    "max_power": e.max_power}
                     for name, e in u.effects.items()}
             } for u in b.units.values()],
             "tutorial": b.tutorial,
@@ -346,6 +463,8 @@ class BattleSessions:
         battle.poko_rescue_on_drop = bool(data.get("poko_rescue_on_drop", False))
         battle.lucky_drop_earned = bool(data.get("lucky_drop_earned", False))
         battle.delayed_events = list(data.get("delayed_events", []))
+        battle.last_attacker_id = data.get("last_attacker_id")
+        battle.last_enemy_attacker_id = data.get("last_enemy_attacker_id")
         battle.special_turn_limits = {int(k): int(v) for k, v in data.get("special_turn_limits", {}).items()}
         battle.unit_action_counts = {int(k): int(v) for k, v in data.get("unit_action_counts", {}).items()}
         old_formation = int(data.get("formation_version", 1)) < 2
@@ -415,6 +534,7 @@ class BattleSessions:
             "frank_super": 105, "frank_stun_duration": 2,
         })
         register_defensive_abilities(executor)
+        register_new_fighters(executor)
         session = BattleSession(
             user_id, int(level), battle, turns, executor, EnemyAI(),
             last_action=data.get("last_action"),
@@ -426,6 +546,7 @@ class BattleSessions:
             roborrubka_spawns=int(data.get("roborrubka_spawns", 0)),
             roborrubka_defeats_awarded=int(data.get("roborrubka_defeats_awarded", 0)),
             roborrubka_bosses_spawned=int(data.get("roborrubka_bosses_spawned", 0)),
+            action_history=data.get("action_history") or ([data["last_action"]] if data.get("last_action") else []),
         )
         self.sessions[user_id] = session
         return session
@@ -440,6 +561,9 @@ class BattleSessions:
             "affected_target_ids": list(result.affected_target_ids),
             "skipped": result.skipped,
             "shield_applied": result.shield_applied,
+            "description": result.description,
+            "charge_name": result.charge_name,
+            "charge_total": result.charge_total,
         }
 
     def end_player_turn(self, user_id):
@@ -448,13 +572,30 @@ class BattleSessions:
         if s is None:
             raise ValueError("Активный бой не найден.")
         s.turns.end_current_phase()
+        # Таймеры противников продвигаются только при переходе к их фазе.
+        resolved_charges = advance_delayed_events(s.battle, side="enemy")
+        for resolved in resolved_charges:
+            source_id = resolved.get("unit_id")
+            if source_id is not None:
+                # Зарядка завершилась в начале собственного хода врага:
+                # этот ход уже потрачен на подготовленную способность.
+                s.turns.acted_unit_ids.add(int(source_id))
+        if resolved_charges:
+            s.last_action = resolved_charges[-1]
+        s.battle.tick_round_effects("enemy")
         self._run_enemy_phase(s)
         return s
 
-    def act(self,user_id,unit_id,target_id):
+    def act(self,user_id,unit_id,target_id,secondary_target_id=None,followup_super_target_id=None):
         s=self.get(user_id)
         if s is None: raise ValueError("Активный бой не найден.")
-        result=s.executor.execute(ActionCommand(unit_id=unit_id,kind="attack",target_id=target_id))
+        followup_ability_id = "nadjiya_super" if followup_super_target_id is not None else None
+        result=s.executor.execute(ActionCommand(
+            unit_id=unit_id, kind="attack", target_id=target_id,
+            secondary_target_id=secondary_target_id,
+            followup_ability_id=followup_ability_id,
+            followup_target_id=followup_super_target_id,
+        ))
         self._remember_action(s, result)
         self._run_enemy_phase(s)
         return result,s
@@ -476,7 +617,7 @@ class BattleSessions:
 
     def _enemy_special_options(self, battle, enemy):
         if enemy.fighter_name == "Робот-босс":
-            options = [AIOption(kind="attack"), AIOption(kind="ability", ability_id="robot_boss_rockets")]
+            options = [AIOption(kind="ability", ability_id="robot_boss_rockets")]
             if self._boss_summon_positions(battle, enemy):
                 options.append(AIOption(kind="ability", ability_id="robot_boss_summon"))
             return options
@@ -671,6 +812,31 @@ class BattleSessions:
 
             enemy = pending[0]
 
+            # Отложенный удар Секретного Агента Вольта срабатывает в начале
+            # следующего хода цели, в том числе перед зарядкой/особой способностью.
+            pending_skin_damage = 0
+            pending_skin_strike = enemy.effects.pop("volt_delayed_strike", None)
+            if pending_skin_strike is not None:
+                source = b.get_unit(pending_skin_strike.source_id)
+                if source is not None and source.is_alive:
+                    pending_skin_damage = b.apply_attack_damage(
+                        source.unit_id, enemy.unit_id, pending_skin_strike.power
+                    )
+                else:
+                    pending_skin_damage = b.apply_damage(
+                        enemy.unit_id, pending_skin_strike.power
+                    )
+                if not enemy.is_alive:
+                    s.last_action = {
+                        "unit_id": pending_skin_strike.source_id or enemy.unit_id,
+                        "kind": "attack", "target_id": enemy.unit_id,
+                        "damage": pending_skin_damage,
+                        "affected_target_ids": [enemy.unit_id] if pending_skin_damage else [],
+                        "skipped": False, "shield_applied": False,
+                        "description": "Отложенный удар Секретного Агента Вольта",
+                    }
+                    continue
+
             # Заряжаемая способность босса/Кайдзю автоматически занимает
             # следующий собственный ход. Оглушение ставит зарядку на паузу.
             active_charge = next((event for event in b.delayed_events
@@ -695,7 +861,7 @@ class BattleSessions:
                         "robot_shooter2_charge": "прицельной атаки",
                     }.get(active_charge.get("kind"), "атаки"),
                     "charge_total": active_charge.get("total_rounds", 2),
-                    "damage": 0, "affected_target_ids": [], "skipped": stunned,
+                    "damage": pending_skin_damage, "affected_target_ids": [enemy.unit_id] if pending_skin_damage else [], "skipped": stunned,
                     "shield_applied": False,
                 }
                 continue
@@ -708,7 +874,7 @@ class BattleSessions:
                     b.tick_effects(enemy.unit_id)
                 s.last_action = {
                     "unit_id": enemy.unit_id, "kind": "wait",
-                    "target_id": None, "damage": 0, "affected_target_ids": [],
+                    "target_id": None, "damage": pending_skin_damage, "affected_target_ids": [enemy.unit_id] if pending_skin_damage else [],
                     "skipped": True, "shield_applied": False,
                 }
                 continue
@@ -744,8 +910,8 @@ class BattleSessions:
                 t.complete_action(enemy.unit_id)
                 s.last_action = {
                     "unit_id": enemy.unit_id, "kind": "wait",
-                    "target_id": None, "damage": 0,
-                    "affected_target_ids": [], "skipped": True,
+                    "target_id": None, "damage": pending_skin_damage,
+                    "affected_target_ids": [enemy.unit_id] if pending_skin_damage else [], "skipped": True,
                     "shield_applied": False,
                 }
                 continue
@@ -786,7 +952,7 @@ class BattleSessions:
                 s.last_action = {
                     "unit_id": enemy.unit_id, "kind": "defend",
                     "target_id": protected_ids[0] if len(protected_ids) == 1 else None,
-                    "damage": 0, "affected_target_ids": protected_ids,
+                    "damage": pending_skin_damage, "affected_target_ids": protected_ids + ([enemy.unit_id] if pending_skin_damage else []),
                     "skipped": False, "shield_applied": bool(protected_ids),
                 }
                 continue
@@ -797,19 +963,62 @@ class BattleSessions:
                 "pie_self_heal", "pie_ally_heal", "past_robot_interference",
             }:
                 s.last_action = self._start_enemy_special(s, enemy, action)
+                if pending_skin_damage:
+                    s.last_action["damage"] = s.last_action.get("damage", 0) + pending_skin_damage
+                    s.last_action["affected_target_ids"] = list(dict.fromkeys(
+                        s.last_action.get("affected_target_ids", []) + [enemy.unit_id]
+                    ))
                 t.complete_action(enemy.unit_id)
                 if enemy.is_alive and not b.is_finished:
                     b.tick_effects(enemy.unit_id)
                 continue
 
             result = s.executor.execute_ai_action(action)
+            if pending_skin_damage:
+                result.damage += pending_skin_damage
+                result.affected_target_ids = tuple(dict.fromkeys(
+                    result.affected_target_ids + (enemy.unit_id,)
+                ))
             self._remember_action(s, result)
 
+        # Если все противники были заняты завершившимися зарядками,
+        # закрываем фазу даже без обычного действия ИИ.
+        if enemy_phase_started and not b.is_finished and t.current_side == "enemy":
+            t.advance_if_phase_complete()
+
         if enemy_phase_started and not b.is_finished:
-            b.tick_round_effects("player")
-            resolved_charges = advance_delayed_events(b)
+            # Отложенные способности противников продвигаются на границе
+            # их собственной фазы. Раньше здесь обновлялись только таймеры
+            # игроков, из-за чего ракеты босса, атаки Кайдзю и стрелка 2
+            # могли оставаться заряженными бесконечно.
+            resolved_enemy_charges = advance_delayed_events(b, side="enemy")
+            if resolved_enemy_charges:
+                s.last_action = resolved_enemy_charges[-1]
+
+            # При возвращении хода игроку продвигаем его раундовые эффекты
+            # и отложенные атаки отдельно от таймеров противников.
+            automatic_action = b.tick_round_effects("player")
+            # Снимаем визуальное самооглушение только после того, как
+            # Наджия уже пропустила следующий собственный ход.
+            for player in b.get_alive_units("player"):
+                if player.effects.pop("nadjiya_self_stun_clear", None) is not None:
+                    stun = player.effects.get("stun")
+                    if stun is not None and stun.source_id == player.unit_id:
+                        player.effects.pop("stun", None)
+            resolved_charges = advance_delayed_events(b, side="player")
             if resolved_charges:
                 s.last_action = resolved_charges[-1]
+                # Заряженная базовая атака уже сработала на отметке 2/2:
+                # действие бойца считается потраченным в новом раунде.
+                for resolved in resolved_charges:
+                    source_id = resolved.get("unit_id")
+                    source = b.get_unit(int(source_id)) if source_id is not None else None
+                    if source is not None and source.side == "player" and t.current_side == "player":
+                        t.acted_unit_ids.add(source.unit_id)
+            # Турель — автоматическое действие на границе хода; явно показываем
+            # её выстрел в строке «Последнее действие» боевого сообщения.
+            if automatic_action is not None:
+                s.last_action = automatic_action
 
             # Заряжаемая базовая атака занимает действие не только в момент
             # запуска, но и в следующий ход подготовки. Автоматически
@@ -832,10 +1041,9 @@ class BattleSessions:
                     # Второе действие подготовки автоматически расходуется.
                     # Сразу после этого шага зарядка доходит до 2/2 и атака
                     # разрешается ДО следующей фазы врагов.
-                    if b.consume_stun(player.unit_id):
-                        for event in b.delayed_events:
-                            if event.get("source_id") == player.unit_id and event.get("kind", "").endswith("_basic_charge"):
-                                event["pause_next_tick"] = True
+                    # Оглушение тратит действие, но не задерживает уже
+                    # заряженную атаку: она срабатывает по своему таймеру.
+                    b.consume_stun(player.unit_id)
                     t.complete_action(player.unit_id)
                     auto_completed_charge = True
                     if player.is_alive:
@@ -845,6 +1053,44 @@ class BattleSessions:
                 resolved_charges = advance_delayed_events(b, basic_only=True)
                 if resolved_charges:
                     s.last_action = resolved_charges[-1]
+
+            # Самооглушение «Хладнокровной Наджии» расходуется автоматически
+            # при открытии её следующего хода. Не заставляем игрока нажимать
+            # на бойца, чтобы только тогда увидеть сообщение о пропуске.
+            self_stunned_players = []
+            if t.current_side == "player":
+                for player in b.get_alive_units("player"):
+                    if (
+                        "nadjiya_self_stun" in player.effects
+                        and not t.has_unit_acted(player.unit_id)
+                    ):
+                        player.effects.pop("nadjiya_self_stun", None)
+                        # Не снимаем видимое оглушение сейчас: оно остаётся
+                        # на весь пропускаемый ход и исчезнет после следующей
+                        # фазы противников по маркеру nadjiya_self_stun_clear.
+                        player.effects["nadjiya_self_stun_clear"] = Effect(
+                            "nadjiya_self_stun_clear", 1, 0, player.unit_id
+                        )
+                        t.acted_unit_ids.add(player.unit_id)
+                        b.unit_action_counts[player.unit_id] = (
+                            b.unit_action_counts.get(player.unit_id, 0) + 1
+                        )
+                        self_stunned_players.append(player)
+
+            for player in self_stunned_players:
+                s.last_action = {
+                    "unit_id": player.unit_id, "kind": "skip",
+                    "target_id": None, "damage": 0,
+                    "affected_target_ids": [], "skipped": True,
+                    "shield_applied": False,
+                    "description": "Самооглушение морозной змеи: ход пропущен",
+                }
+
+            if self_stunned_players and not b.is_finished:
+                t.advance_if_phase_complete()
+                if t.current_side == "enemy":
+                    self._run_enemy_phase(s)
+                    return
 
             # Если все живые бойцы игрока в этот раунд заняты зарядкой,
             # очередь сразу переходит к следующей фазе врагов. Выполняем её,
@@ -887,7 +1133,7 @@ class BattleSessions:
             "Шелли": "shelly_super", "Эль Примо": "el_primo_super",
             "Пайпер": "piper_super", "Поко": "poco_super",
             "Динамайк": "dynamike_super", "Мортис": "mortis_super",
-            "Ева": "eve_super", "Фрэнк": "frank_super", "Тик": "tick_super",
+            "Ева": "eve_super", "Фрэнк": "frank_super", "Тик": "tick_super", "Байрон":"byron_super", "Лу":"lou_super", "Наджия":"nadjiya_super", "Винс":"vince_super", "Спайк":"spike_super", "Вольт":"volt_super", "Честер":"chester_super", "Вайт":"white_super", "Айси":"icy_super", "Скай":"sky_super",
         }.get(unit.fighter_name)
         if ability_id is None or ability_id not in s.executor.ability_handlers:
             raise ValueError("Супер этого бойца не подключён.")

@@ -69,6 +69,31 @@ class ActionExecutorTests(unittest.TestCase):
         self.assertEqual(self.player.effects["poison"].duration, 2)
         self.assertEqual(self.player.effects["poison"].power, 8)
 
+    def test_dynamike_skin_attack_can_select_enemy_behind_frontline(self):
+        attacker = BattleUnit(
+            unit_id=10, fighter_name="Динамайк", side="player",
+            position=25, max_health=300, attack=30,
+            skin_name="Взрывной волшебник Диномайк",
+        )
+        front = BattleUnit(11, "Передний враг", "enemy", 21, 200, 0)
+        behind = BattleUnit(12, "Задний враг", "enemy", 16, 200, 0)
+        battle = Battle()
+        for unit in (attacker, front, behind):
+            battle.add_unit(unit)
+        turns = TurnManager(battle)
+        executor = ActionExecutor(battle, turns)
+
+        # The real session sends the default attack type; the fighter's
+        # thrower class must still allow selecting the rear enemy.
+        result = executor.execute(ActionCommand(
+            unit_id=attacker.unit_id, kind="attack",
+            target_id=behind.unit_id,
+        ))
+
+        self.assertEqual(set(result.affected_target_ids), {front.unit_id, behind.unit_id})
+        self.assertEqual(front.current_health, 185)
+        self.assertEqual(behind.current_health, 185)
+
     def test_normal_attack(self):
         result = self.executor.execute(
             ActionCommand(
@@ -85,8 +110,8 @@ class ActionExecutorTests(unittest.TestCase):
         self.player.fighter_name = "Ева"
         self.player.attack = 24
         result = self.executor.execute(ActionCommand(unit_id=1, kind="attack", target_id=2))
-        self.assertEqual(result.damage, 56)
-        self.assertEqual(self.enemy.current_health, 444)
+        self.assertEqual(result.damage, 36)
+        self.assertEqual(self.enemy.current_health, 464)
         self.assertEqual(result.affected_target_ids, (2,))
 
     def test_eve_basic_attack_stops_when_target_dies_mid_volley(self):
@@ -95,6 +120,26 @@ class ActionExecutorTests(unittest.TestCase):
         result = self.executor.execute(ActionCommand(unit_id=1, kind="attack", target_id=2))
         self.assertEqual(result.damage, 30)
         self.assertFalse(self.enemy.is_alive)
+
+    def test_volt_level_three_can_select_enemy_behind_front_line(self):
+        volt = BattleUnit(10, "Вольт", "player", 25, 240, 28)
+        front = BattleUnit(11, "Front", "enemy", 21, 100, 0)
+        behind = BattleUnit(12, "Behind", "enemy", 16, 100, 0)
+        volt.effects["volt_level"].power = 3
+        battle = Battle()
+        battle.add_unit(volt)
+        battle.add_unit(front)
+        battle.add_unit(behind)
+        turns = TurnManager(battle)
+        executor = ActionExecutor(battle, turns)
+
+        result = executor.execute(ActionCommand(
+            unit_id=volt.unit_id, kind="attack", target_id=behind.unit_id,
+        ))
+
+        self.assertEqual(result.affected_target_ids, (behind.unit_id, front.unit_id))
+        self.assertEqual(behind.current_health, 72)
+        self.assertEqual(front.current_health, 86)
 
     def test_normal_attack_adds_weapon_damage_bonus(self):
         self.player.damage_bonus = 15
@@ -491,8 +536,8 @@ class FighterSpecificTargetingTests(unittest.TestCase):
         self.turns = TurnManager(self.battle)
         self.executor = ActionExecutor(self.battle, self.turns)
 
-    def test_regular_fighter_hits_first_enemy_from_bottom_up(self):
-        result = self.executor.execute(ActionCommand(1, "attack", target_id=3))
+    def test_regular_fighter_can_only_select_front_enemy(self):
+        result = self.executor.execute(ActionCommand(1, "attack", target_id=2))
         self.assertEqual(result.affected_target_ids, (2,))
         self.assertEqual(self.front.current_health, 400)
         self.assertEqual(self.back.current_health, 500)
@@ -526,7 +571,7 @@ class FighterSpecificTargetingTests(unittest.TestCase):
         turns = TurnManager(battle)
         turns.current_side = "enemy"
         executor = ActionExecutor(battle, turns)
-        result = executor.execute(ActionCommand(3, "attack", target_id=2))
+        result = executor.execute(ActionCommand(3, "attack", target_id=1))
         self.assertEqual(result.affected_target_ids, (1,))
         self.assertEqual(upper.current_health, 420)
         self.assertEqual(lower.current_health, 500)

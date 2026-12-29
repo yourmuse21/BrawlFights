@@ -4,6 +4,12 @@ from html import escape
 EMOJI_IDS = {
     # Интерфейс и ресурсы
     "health": "5235699626429951745",
+    "trophy": "5271932881072039461",
+    "claimed": "5271599754818627796",
+    "league_bronze": "5427309258649676444",
+    "league_silver": "5427050272121727404",
+    "league_gold": "5427396278982064848",
+    "league_diamond": "5427217921875159266",
     "attack": "5233318900287977547",
     "defense_ability": "5235715663837833499",
     "super": "5233269929070865522",
@@ -45,6 +51,9 @@ EMOJI_IDS = {
     "reflect": "5235783936637971148",
     "negative_immunity": "5235880105250696843",
     "silence": "5235963264407482335",
+    "freeze": "5294292807232565799",
+    "vince_mark": "5296775663401875050",
+    "volt_level": "5294425646276062725",
     # Бойцы и скины
     "shelly": "5235686707168326327",
     "shelly_bandit": "5233598232076004762",
@@ -66,6 +75,35 @@ EMOJI_IDS = {
     "tick_egg": "5235764166903506085",
     "el_primo": "5235895940795115102",
     "el_primo_vamp": "5233242875071870063",
+    # Новые бойцы
+    "nadjiya_snake": "5296280410722972630",
+    "byron": "5296429347303893524",
+    "lou": "5296320156350328837",
+    "nadjiya": "5296540032906080126",
+    "vince": "5294486192430035740",
+    "spike": "5296329450659558681",
+    "volt": "5294366521756264714",
+    "chester": "5296636631015535664",
+    # Авторские бойцы
+    "white": "5294034374755398759",
+    "icy": "5296757371136159543",
+    "sky": "5296663358597016300",
+    "frank_holiday": "5291840196222931487",
+    "santamike": "5299013800924564511",
+    "tick_snowman": "5296546720170137722",
+    "byron_beach": "5296737343703660186",
+    "lou_bandit": "5298947134442219632",
+    "nadjiya_cold_blooded": "5296569195734024571",
+    "lou_cactus": "5240320165131855523",
+    "shelly_star": "5289676434648880161",
+    "el_primo_rudo": "5341733877817845074",
+    "poco_starr": "5312246758372310545",
+    "spike_logmas": "5294467964588807795",
+    "volt_secret_agent": "5298608953012299069",
+    "chester_dark": "5296243418169655099",
+    "white_coffee": "5298994357607640362",
+    "icy_penguin": "5298830444475753921",
+    "sky_roller": "5298556236583711827",
 }
 
 FIGHTER_EMOJI = {
@@ -73,10 +111,15 @@ FIGHTER_EMOJI = {
     "Мортис": "mortis", "Ева": "eve", "Фрэнк": "frank",
     "Динамайк": "dynamike", "Тик": "tick", "Эль Примо": "el_primo",
     "Робот-боксёр": "robot_boxer", "Робот-боксёр 2": "robot_boxer2",
+    "Робот в мусорке": "robot_boxer",
     "Робот-стрелок": "robot_shooter", "Робот-стрелок 2": "robot_shooter2",
     "Робот-собачка": "robot_dog", "Робот-босс": "robot_boss",
     "Кайдзю": "kaiju", "Робот-пирог": "robot_pie",
     "Робот из прошлого": "robot_past",
+    "Старр Дроп": "starr_drop", "Змея Наджии":"nadjiya_snake",
+    "Байрон": "byron", "Лу": "lou", "Наджия": "nadjiya",
+    "Винс": "vince", "Спайк": "spike", "Вольт": "volt",
+    "Честер": "chester", "Вайт": "white", "Айси": "icy", "Скай": "sky",
 }
 
 SKIN_EMOJI = {
@@ -87,8 +130,25 @@ SKIN_EMOJI = {
     "Яблочная Ева": "eve_apple", "Яблочная ева": "eve_apple",
     "Пляжный Фрэнк": "frank_beach", "Пляжный фрэнк": "frank_beach",
     "Волшебник Динамайк": "dynamike_wizard", "Волшебник динамайк": "dynamike_wizard",
+    "Взрывной волшебник Диномайк": "dynamike_wizard", "Взрывной волшебник диномайк": "dynamike_wizard",
     "Яичный Тик": "tick_egg", "Яичный тик": "tick_egg",
     "ВампРимо": "el_primo_vamp", "Вампримо": "el_primo_vamp",
+    "Праздничный Фрэнк": "frank_holiday",
+    "Сантамайк": "santamike",
+    "Снеговик Тик": "tick_snowman",
+    "Пляжный Байрон": "byron_beach",
+    "Бандит Лу": "lou_bandit",
+    "Хладнокровная Наджия": "nadjiya_cold_blooded",
+    "Звёздная Шелли": "shelly_star",
+    "Звездная Шелли": "shelly_star",
+    "Эль Рудо Примо": "el_primo_rudo",
+    "Поко Старр": "poco_starr",
+    "Бревновогодний Спайк": "spike_logmas",
+    "Секретный Агент Вольт": "volt_secret_agent",
+    "Темный Честер": "chester_dark",
+    "Кофейный Вайт": "white_coffee",
+    "Пингвиненок Айси": "icy_penguin",
+    "Роликовая Скай": "sky_roller",
 }
 
 def emoji(name: str, fallback: str = "⭐") -> str:
@@ -96,6 +156,9 @@ def emoji(name: str, fallback: str = "⭐") -> str:
     return f'<tg-emoji emoji-id="{value}">{escape(fallback)}</tg-emoji>' if value else escape(fallback)
 
 def fighter_emoji(name: str, fallback: str = "👤", skin_name: str | None = None) -> str:
+    # Турель Айси использует обычный Telegram emoji, не Premium Emoji.
+    if name == "Снежная турель":
+        return "⛄"
     key = SKIN_EMOJI.get(skin_name or "") or FIGHTER_EMOJI.get(name, "")
     if name == "Тик" and skin_name and "без головы" in skin_name.lower():
         key = "tick_headless"

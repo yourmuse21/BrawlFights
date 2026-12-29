@@ -32,7 +32,7 @@ class TurnManager:
         """Проверяет, совершили ли все живые бойцы действие."""
         return len(self.get_pending_units()) == 0
 
-    def complete_action(self, unit_id: int) -> None:
+    def complete_action(self, unit_id: int, allow_extra_action: bool = False) -> None:
         """
         Засчитывает действие бойца и при необходимости
         переключает очередь.
@@ -64,6 +64,9 @@ class TurnManager:
             unit.effects.clear()
             self.battle.is_finished = True
             self.battle.winner = "player"
+            return
+        if allow_extra_action:
+            self.acted_unit_ids.discard(unit_id)
             return
         self._advance_if_complete()
 

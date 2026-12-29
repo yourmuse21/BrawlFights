@@ -119,7 +119,7 @@ def create_poco_super(heal_amount: int = 95):
     return handler
 
 
-def create_mortis_super(damage: int = 50):
+def create_mortis_super(damage: int = 40):
     def handler(battle, unit_id, target_id):
         actor = battle.get_unit(unit_id); enemies = _enemies(battle, actor)
         target = next((u for u in enemies if u.unit_id == target_id), None) if target_id is not None else (random.choice(enemies) if enemies else None)
@@ -156,7 +156,7 @@ def create_eve_super():
 
 
 
-def create_frank_super(damage: int = 105, stun_duration: int = 2):
+def create_frank_super(damage: int = 85, stun_duration: int = 2):
     def handler(battle, unit_id, target_id):
         actor = battle.get_unit(unit_id)
         enemies = _enemies(battle, actor)
@@ -187,8 +187,9 @@ def create_frank_super(damage: int = 105, stun_duration: int = 2):
             "source_id": unit_id,
             "target_id": target.unit_id,
             "side": actor.side,
-            "remaining_rounds": 3,
+            "remaining_rounds": 2,
             "total_rounds": 3,
+            "skip_first_tick": True,
             "damage": damage,
             "stun_duration": stun_duration
         })
@@ -221,43 +222,61 @@ def create_tick_super():
             "remaining_rounds": 1,
             "total_rounds": 2,
             "skip_first_tick": True,
-            "damage": 75
+            "damage": 65
         })
 
         return _result(unit_id, head_id, 0, [head_id])
 
     return handler
 
-def advance_delayed_events(battle, basic_only=False):
-    """Продвигает таймеры; basic_only обрабатывает только заряжаемые базовые атаки."""
+def advance_delayed_events(battle, basic_only=False, side=None):
+    """Продвигает только таймеры указанной стороны; basic_only — только базовые зарядки."""
     remaining = []
     resolved = []
 
     for event in battle.delayed_events:
-        is_basic = event.get("kind", "").endswith("_basic_charge")
+        is_basic = event.get("kind", "").endswith("_basic_charge") or event.get("kind") in {"frank_holiday_basic_charge", "snowman_tick_basic_charge"}
+
+        event_source = battle.get_unit(event.get("source_id"))
+        event_side = event.get("side") or (
+            event_source.side if event_source is not None else "player"
+        )
+        if side is not None and event_side != side:
+            remaining.append(event)
+            continue
 
         if basic_only and not is_basic:
             remaining.append(event)
             continue
 
-        if event.pop("skip_first_tick", False):
+        kind = event["kind"]
+
+        # Оглушение ставит уже идущую зарядку на паузу ровно на один
+        # собственный ход владельца. Не уменьшаем таймер в этот проход.
+        if event.get("pause_next_tick"):
+            event["pause_next_tick"] = False
             remaining.append(event)
             continue
 
-        if event.pop("pause_next_tick", False):
+        # Зарядка начинается в момент действия бойца. Первый проход
+        # обработчика может приходиться на ту же фазу, поэтому не
+        # уменьшаем таймер и не разрешаем выстрелить в этот первый тик.
+        if event.get("skip_first_tick"):
+            event["skip_first_tick"] = False
             remaining.append(event)
             continue
 
         event["remaining_rounds"] -= 1
-        kind = event["kind"]
 
         if event["remaining_rounds"] > 0:
             remaining.append(event)
             continue
 
         source = battle.get_unit(event.get("source_id"))
-        side = event.get("side", "player")
-        enemy_side = "enemy" if side == "player" else "player"
+        event_side = event.get("side") or (
+            source.side if source is not None else "player"
+        )
+        enemy_side = "enemy" if event_side == "player" else "player"
 
         # Заряжаемые атаки прерываются, если их владелец побеждён.
         if (
@@ -266,7 +285,8 @@ def advance_delayed_events(battle, basic_only=False):
                 "robot_boss_rockets_charge",
                 "kaiju_jump_charge",
                 "kaiju_bite_charge",
-                "robot_shooter2_charge",
+                "robot_shooter2_charge", "lou_ice_block_charge",
+                "frank_holiday_basic_charge", "snowman_tick_basic_charge",
             }
         ) and (source is None or not source.is_alive):
             continue
@@ -275,7 +295,58 @@ def advance_delayed_events(battle, basic_only=False):
         total = 0
         target = battle.get_unit(event.get("target_id"))
 
-        if kind == "dynamike_basic_charge":
+        if kind == "frank_holiday_basic_charge":
+            if target is not None and target.is_alive and target.side == enemy_side:
+                dealt = battle.apply_attack_damage(source.unit_id, target.unit_id, 60)
+                total += dealt
+                if dealt > 0:
+                    affected.append(target.unit_id)
+                allies = battle.get_alive_units(event_side)
+                if dealt > 0 and allies:
+                    ally = random.choice(allies)
+                    healed = battle.heal(ally.unit_id, dealt // 2)
+                    event["description"] = f"Ёлкопад: {target.fighter_name} получил {dealt} урона; {ally.fighter_name} восстановил {healed} HP"
+
+        elif kind == "snowman_tick_basic_charge":
+            for _ in range(3):
+                enemies = list(battle.get_alive_units(enemy_side))
+                if not enemies:
+                    break
+                snow_target = random.choice(enemies)
+                dealt = battle.apply_attack_damage(source.unit_id, snow_target.unit_id, 8)
+                total += dealt
+                if dealt > 0 and snow_target.unit_id not in affected:
+                    affected.append(snow_target.unit_id)
+                if snow_target.is_alive and random.random() < 0.5:
+                    from game.new_fighters import _freeze
+                    _freeze(battle, source, snow_target, 1)
+            event["description"] = "Снежкопад: три снежка обрушились на врагов"
+
+        elif kind == "lou_cactus":
+            for enemy in list(battle.get_alive_units(enemy_side)):
+                dealt = (
+                    battle.apply_attack_damage(source.unit_id, enemy.unit_id, 4)
+                    if source is not None and source.is_alive
+                    else battle.apply_damage(enemy.unit_id, 4)
+                )
+                total += dealt
+                if dealt > 0:
+                    affected.append(enemy.unit_id)
+            resolved.append({
+                "unit_id": event["source_id"], "kind": "attack",
+                "target_id": event.get("target_id"), "damage": total,
+                "affected_target_ids": affected,
+                "description": f"Кактус взорвался: всем врагам нанесено до 4 урона",
+            })
+
+        if kind == "lou_ice_block_charge":
+            ally = battle.get_unit(event.get("target_id"))
+            if ally is not None and ally.is_alive and ally.side == event_side:
+                battle.apply_stun(ally.unit_id, 1, source_id=source.unit_id)
+                ally.effects["lou_ice_block_shield"] = Effect("percent_shield", 1, 100, source.unit_id, True, skip_first_tick=True)
+                resolved.append({"unit_id": event["source_id"], "kind": "defensive", "target_id": ally.unit_id, "damage": 0, "affected_target_ids": [ally.unit_id], "charge_name": "Ледышки"})
+
+        elif kind == "dynamike_basic_charge":
             enemies = list(battle.get_alive_units(enemy_side))
             if target is not None and target.is_alive and target in enemies:
                 total += battle.apply_attack_damage(source.unit_id, target.unit_id, 48)
@@ -290,7 +361,7 @@ def advance_delayed_events(battle, basic_only=False):
 
         elif kind == "frank_basic_charge":
             if target is not None and target.is_alive and target.side == enemy_side:
-                dealt = battle.apply_attack_damage(source.unit_id, target.unit_id, 65)
+                dealt = battle.apply_attack_damage(source.unit_id, target.unit_id, 50)
                 total += dealt
                 if dealt > 0:
                     affected.append(target.unit_id)
@@ -302,7 +373,7 @@ def advance_delayed_events(battle, basic_only=False):
                 for _ in range(3):
                     if not target.is_alive:
                         break
-                    dealt = battle.apply_attack_damage(source.unit_id, target.unit_id, 19)
+                    dealt = battle.apply_attack_damage(source.unit_id, target.unit_id, 14)
                     total += dealt
                     if dealt > 0 and target.unit_id not in affected:
                         affected.append(target.unit_id)
@@ -323,7 +394,7 @@ def advance_delayed_events(battle, basic_only=False):
                     else:
                         battle.apply_damage(enemy.unit_id, 55)
                     if enemy.is_alive:
-                        battle.apply_poison(enemy.unit_id, 2, 12)
+                        battle.apply_poison(enemy.unit_id, 3, 12)
                 egg.current_health = 0
                 egg.is_alive = False
 
@@ -339,7 +410,7 @@ def advance_delayed_events(battle, basic_only=False):
                     battle.apply_stun(target.unit_id, event["stun_duration"])
 
                 col = get_column(target.position)
-                row = get_row(target.position) + (-1 if side == "player" else 1)
+                row = get_row(target.position) + (-1 if event_side == "player" else 1)
 
                 while 0 <= row < 5:
                     behind = battle.get_unit_at(row * 5 + col + 1)
@@ -350,7 +421,7 @@ def advance_delayed_events(battle, basic_only=False):
                             battle.apply_damage(behind.unit_id, event["damage"])
                         if behind.is_alive:
                             battle.apply_stun(behind.unit_id, event["stun_duration"])
-                    row += -1 if side == "player" else 1
+                    row += -1 if event_side == "player" else 1
 
         elif kind == "tick_head":
             head = battle.get_unit(event["summon_id"])
@@ -411,7 +482,7 @@ def advance_delayed_events(battle, basic_only=False):
                     affected.append(target.unit_id)
                     battle.heal(source.unit_id, dealt * 15 // 100)
 
-        if kind.endswith("_basic_charge"):
+        if is_basic:
             if total > 0 and source and source.is_alive:
                 battle.charge_super(source.unit_id)
             resolved.append({
@@ -420,6 +491,8 @@ def advance_delayed_events(battle, basic_only=False):
                 "target_id": event.get("target_id"),
                 "damage": total,
                 "affected_target_ids": affected,
+                "charge_name": {"frank_holiday_basic_charge": "Ёлкопад", "snowman_tick_basic_charge": "Снежкопад"}.get(kind, "атаки"),
+                "description": event.get("description"),
             })
 
         elif kind in {
@@ -447,7 +520,7 @@ def register_core_abilities(executor, damage_values=None):
     executor.register_ability("el_primo_super", create_el_primo_super(int(values.get("el_primo_super",55))))
     executor.register_ability("poco_super", create_poco_super(int(values.get("poco_heal_amount",95))))
     executor.register_ability("dynamike_super", create_dynamike_super())
-    executor.register_ability("mortis_super", create_mortis_super(int(values.get("mortis_super",50))))
+    executor.register_ability("mortis_super", create_mortis_super(int(values.get("mortis_super",40))))
     executor.register_ability("eve_super", create_eve_super())
-    executor.register_ability("frank_super", create_frank_super(int(values.get("frank_super",105)),int(values.get("frank_stun_duration",2))))
+    executor.register_ability("frank_super", create_frank_super(int(values.get("frank_super",85)),int(values.get("frank_stun_duration",2))))
     executor.register_ability("tick_super", create_tick_super())

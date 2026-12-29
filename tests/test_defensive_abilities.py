@@ -24,25 +24,28 @@ class DefensiveAbilityTests(unittest.TestCase):
             unit_id=actor_id, kind="defensive", target_id=target_id,
         ))
 
-    def test_shelly_heals_selected_ally_55(self):
+    def test_shelly_heals_selected_ally_25(self):
         self.apply("Шелли")
-        self.assertEqual(self.ally.current_health, 155)
+        self.assertEqual(self.ally.current_health, 125)
 
-    def test_poco_heals_only_selected_ally_48(self):
+    def test_poco_heals_all_living_allies_14(self):
         self.shelly.current_health = 100
         self.ally.current_health = 100
         self.apply("Поко", actor_id=2, target_id=1)
-        self.assertEqual(self.shelly.current_health, 148)
-        self.assertEqual(self.ally.current_health, 100)
+        self.assertEqual(self.shelly.current_health, 114)
+        self.assertEqual(self.ally.current_health, 114)
 
-    def test_poco_requires_selected_ally(self):
-        with self.assertRaisesRegex(ValueError, "Выбери союзника"):
-            self.apply("Поко", actor_id=2, target_id=None)
+    def test_poco_does_not_require_selected_ally(self):
+        self.ally.current_health = 100
+        self.shelly.current_health = 100
+        self.apply("Поко", actor_id=2, target_id=None)
+        self.assertEqual(self.ally.current_health, 114)
+        self.assertEqual(self.shelly.current_health, 114)
 
-    def test_dynamike_damages_selected_ally_25_and_each_enemy_50(self):
+    def test_dynamike_damages_selected_ally_30_and_each_enemy_25(self):
         self.apply("Динамайк")
-        self.assertEqual(self.ally.current_health, 75)
-        self.assertEqual(self.enemy.current_health, 250)
+        self.assertEqual(self.ally.current_health, 70)
+        self.assertEqual(self.enemy.current_health, 275)
 
     def test_el_primo_redirects_30_percent_to_primo(self):
         self.apply("Эль Примо")
@@ -65,7 +68,7 @@ class DefensiveAbilityTests(unittest.TestCase):
     def test_eve_poison_guard_poisons_attacker(self):
         self.apply("Ева")
         self.battle.apply_attack_damage(self.enemy.unit_id, self.ally.unit_id, 50)
-        self.assertEqual(self.enemy.effects["poison"].duration, 2)
+        self.assertEqual(self.enemy.effects["poison"].duration, 3)
         self.assertEqual(self.enemy.effects["poison"].power, 12)
 
     def test_frank_cleanses_and_prevents_negative_effects(self):
