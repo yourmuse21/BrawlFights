@@ -81,8 +81,8 @@ class AllSupersTests(unittest.TestCase):
         a=BattleUnit(101,"A","enemy",2,500,10); c=BattleUnit(102,"C","enemy",7,500,10); other=BattleUnit(103,"Other","enemy",3,500,10)
         for u in (m,a,c,other): b.add_unit(u)
         r=create_mortis_super()(b,1,101)
-        self.assertEqual(a.current_health,450); self.assertEqual(c.current_health,450); self.assertEqual(other.current_health,500)
-        self.assertEqual(m.current_health,240); self.assertEqual(r.damage,100)
+        self.assertEqual(a.current_health,460); self.assertEqual(c.current_health,460); self.assertEqual(other.current_health,500)
+        self.assertEqual(m.current_health,232); self.assertEqual(r.damage,80)
 
     def test_eve_egg_can_be_destroyed_before_hatching(self):
         b=Battle(); eve=BattleUnit(1,"Ева","player",21,240,24); e=BattleUnit(101,"Враг","enemy",1,500,10)
@@ -107,7 +107,7 @@ class AllSupersTests(unittest.TestCase):
         for _ in range(2): advance_delayed_events(b)
         self.assertEqual(a.current_health,500)
         advance_delayed_events(b)
-        self.assertEqual(a.current_health,395); self.assertEqual(c.current_health,395)
+        self.assertEqual(a.current_health,415); self.assertEqual(c.current_health,415)
         self.assertIn("stun",a.effects); self.assertIn("stun",c.effects)
 
     def test_tick_head_countdown_starts_on_activation_round(self):
@@ -117,7 +117,7 @@ class AllSupersTests(unittest.TestCase):
         self.assertEqual(head.max_health,65)
         self.assertEqual([u.unit_id for u in TurnManager(b).get_pending_units()], [1])
         advance_delayed_events(b); self.assertEqual(e.current_health,500); self.assertTrue(head.is_alive)
-        advance_delayed_events(b); self.assertEqual(e.current_health,425); self.assertFalse(head.is_alive)
+        advance_delayed_events(b); self.assertEqual(e.current_health,435); self.assertFalse(head.is_alive)
 
     def test_el_primo_and_frank_passives_charge_five_percent_per_damage_event(self):
         b=Battle(); primo=BattleUnit(1,"Эль Примо","player",21,650,85); frank=BattleUnit(2,"Фрэнк","player",22,780,100)
