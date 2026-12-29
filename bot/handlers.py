@@ -2594,7 +2594,20 @@ def _pvp_placement_markup(battle, user_id, selected_id=None):
                 label, callback = "＋", f"pvp:place:{selected_id}:{pos}"
             else:
                 label, callback = "·", "pvp:noop"
-            buttons.append(InlineKeyboardButton(text=label, callback_data=callback))
+            custom_emoji_id = (
+                _unit_button_custom_emoji_id(unit, battle.battle)
+                if unit is not None else None
+            )
+            if custom_emoji_id:
+                # Показываем Premium Emoji бойца прямо на клетке поля.
+                # Для выбранного бойца сохраняем маркер 📍 рядом с портретом.
+                buttons.append(InlineKeyboardButton(
+                    text="📍" if unit.unit_id == selected_id else "ㅤ",
+                    icon_custom_emoji_id=custom_emoji_id,
+                    callback_data=callback,
+                ))
+            else:
+                buttons.append(InlineKeyboardButton(text=label, callback_data=callback))
         rows.append(buttons)
     rows.append([InlineKeyboardButton(text="✅ Подтвердить расстановку", callback_data="pvp:confirm")])
     rows.append([InlineKeyboardButton(text="🚪 Сдаться", callback_data="pvp:forfeit")])
@@ -3203,7 +3216,15 @@ async def team_slot_open(c: CallbackQuery, db_pool):
             f"🔄 {fighter['name']} · поменять слот"
             if occupied_elsewhere else f"⚔️ {fighter['name']} · ур. {fighter['level']}"
         )
-        rows.append([InlineKeyboardButton(text=label, callback_data=f"teamchoose:{slot}:{fighter_id}")])
+        fighter_emoji_id = EMOJI_IDS.get(
+            SKIN_EMOJI.get(fighter.get("active_skin_name") or "")
+            or FIGHTER_EMOJI.get(fighter["name"])
+        )
+        rows.append([InlineKeyboardButton(
+            text=label,
+            icon_custom_emoji_id=fighter_emoji_id,
+            callback_data=f"teamchoose:{slot}:{fighter_id}",
+        )])
     if current:
         rows.append([InlineKeyboardButton(text="🗑 Освободить слот", callback_data=f"teamclear:{slot}")])
     rows.append([InlineKeyboardButton(text="↩️ К слотам команды", callback_data="teamhome")])
