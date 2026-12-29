@@ -63,11 +63,14 @@ class PvpRuntimeTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_test_bot_match_auto_confirms_bot_placement(self):
         self.runtime = PvpRuntime()
+        await self.runtime.enqueue(777, team("Поко"))
         result = await self.runtime.enqueue_bot(
             515, team("Шелли"),
             team("Динамайк") + team("Поко") + team("Мортис"),
         )
         self.assertEqual(result.status, "matched")
+        self.assertIn(777, self.runtime.manager.waiting)
+        self.assertIsNone(self.runtime.get(777))
         match = result.match
         self.assertIsNotNone(match)
         bot_id = next(uid for uid in match.player_ids if uid < 0)
