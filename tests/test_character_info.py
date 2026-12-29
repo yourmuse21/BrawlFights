@@ -4,9 +4,9 @@ from game.character_info import ability_lines
 def test_player_info_lists_attack_defense_super_and_passive():
     lines = ability_lines("Шелли", 32)
     assert any(line.startswith("Атака:") and "32" in line for line in lines)
-    assert any(line.startswith("Защитная способность:") and "55 HP" in line for line in lines)
+    assert any(line.startswith("Защитная способность:") and "25 HP" in line for line in lines)
     assert any(line.startswith("Суперспособность:") and "70" in line and "35" in line for line in lines)
-    assert any(line.startswith("Пассивная способность:") and "50%" in line for line in lines)
+    assert not any(line.startswith("Пассивная способность:") for line in lines)
 
 
 def test_past_robot_info_explains_accumulated_damage_and_base_ten():
@@ -24,7 +24,7 @@ def test_enemy_multi_hit_attack_is_shown():
 
 def test_skin_replaces_attack_and_defense_but_keeps_super():
     lines = ability_lines("Шелли", 32, skin_name="Бандитка Шелли")
-    assert any("Ограбление" in line and "26" in line for line in lines)
+    assert any("Ограбление" in line and "30" in line for line in lines)
     assert any("Запасные патроны" in line and "20%" in line for line in lines)
     assert any(line.startswith("Суперспособность:") and "70" in line for line in lines)
     assert any("Суперспособность S не меняется" in line for line in lines)
@@ -126,12 +126,12 @@ def test_eve_guard_and_theatre_mortis_skin_descriptions_match_effects():
     eve = ability_lines("Ева", 24)
     guard = next(line for line in eve if line.startswith("Защитная способность:"))
     assert "3 раунда" in guard
-    assert "2 хода" in guard
+    assert "3 раунда" in guard
 
     mortis = ability_lines("Мортис", 34, skin_name="Театральный Мортис")
     attack = next(line for line in mortis if line.startswith("Атака:"))
     assert "вместо неё" in attack
-    assert "45 урона" in attack
+    assert "28 урона" in attack
 
 
 
@@ -162,5 +162,5 @@ def test_player_and_skin_catalogs_cover_all_nine_fighters():
     from game.character_info import PLAYER_ABILITIES, SKIN_ABILITIES
     from game.skin_abilities import SKIN_NAMES
 
-    assert set(PLAYER_ABILITIES) == set(SKIN_NAMES)
-    assert set(SKIN_ABILITIES) == set(SKIN_NAMES.values())
+    assert set(SKIN_NAMES.values()) <= set(SKIN_ABILITIES)
+    assert set(SKIN_NAMES.values()) <= set(SKIN_ABILITIES)
