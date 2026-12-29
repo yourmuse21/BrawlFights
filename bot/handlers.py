@@ -16,6 +16,7 @@ from game.targeting import get_available_targets
 from interface.premium_emoji import emoji, fighter_emoji, has_custom_emoji, EMOJI_IDS, FIGHTER_EMOJI, SKIN_EMOJI
 from game.narrative import INTRO, get_level_start, get_level_after
 from game.tutorial import transition_tutorial_step
+from game.trophies import TROPHY_REWARDS, get_league, get_trophy_state, claim_trophy_reward
 
 router=Router()
 logger = logging.getLogger(__name__)
@@ -695,7 +696,96 @@ async def tutorial_continue(message:Message,db_pool):
 async def profile(message:Message,db_pool):
     p=await get_player(db_pool,message.from_user.id)
     if not p: return await message.answer("Профиль не найден. Отправь /start.")
-    await message.answer(f"{emoji('inventory', '👤')} <b>ПРОФИЛЬ</b>\nИмя: {p['display_name']}\nID: {p['user_id']}\n\n{emoji('coins', '🪙')} Монеты: {p['coins']}\n{emoji('gems', '💎')} Гемы: {p['gems']}\n{emoji('campaign', '🏆')} Следующий уровень кампании: {min(p['campaign_level'],25)}", parse_mode="HTML")
+    trophies = int(p.get("trophies", 0))
+    league = get_league(trophies)
+    league_key = {"Бронза": "league_bronze", "Серебро": "league_silver",
+                  "Золото": "league_gold", "Алмаз": "league_diamond"}[league["name"]]
+    await message.answer(
+        f"{emoji('inventory', '👤')} <b>ПРОФИЛЬ</b>\nИмя: {p['display_name']}\nID: {p['user_id']}\n\n"
+        f"{emoji('coins', '🪙')} Монеты: {p['coins']}\n{emoji('gems', '💎')} Гемы: {p['gems']}\n"
+        f"{emoji('campaign', '🏆')} Следующий уровень кампании: {min(p['campaign_level'],25)}\n\n"
+        f"{emoji('trophy', '🏆')} Трофеи PvP: <b>{trophies}/500</b>\n"
+        f"{emoji(league_key, '🥉')} Лига: <b>{league['name']}</b>\n"
+        f"⚔️ Победы: {p.get('pvp_wins', 0)} · Поражения: {p.get('pvp_losses', 0)}",
+        parse_mode="HTML",
+    )
+
+
+def _trophy_reward_label(kind, value):
+    if kind == "coins":
+        return f"{emoji('coins', '🪙')} {value} монет"
+    if kind == "gems":
+        return f"{emoji('gems', '💎')} {value} гемов"
+    if kind == "starr_drops":
+        return f"{emoji('starr_drop', '🎁')} {value} старр-дроп(ов)"
+    if kind == "fighter":
+        return f"⚔️ Боец «{value}»"
+    return f"🎨 Скин «{value}»"
+
+
+async def _show_trophy_road(target, db_pool, user_id: int, edit: bool = False):
+    state = await get_trophy_state(db_pool, user_id)
+    trophies = state["trophies"]
+    league = get_league(trophies)
+    lower = int(league["minimum"])
+    upper = int(league["maximum"])
+    progress = 10 if upper == lower else max(0, min(10, round((trophies - lower) / (upper - lower) * 10)))
+    bar = "▰" * progress + "▱" * (10 - progress)
+    league_key = {"Бронза": "league_bronze", "Серебро": "league_silver",
+                  "Золото": "league_gold", "Алмаз": "league_diamond"}[league["name"]]
+    lines = [
+        f"{emoji('trophy', '🏆')} <b>ДОРОЖКА ТРОФЕЕВ</b>",
+        f"{emoji(league_key, '🥉')} Лига: <b>{league['name']}</b>",
+        f"{emoji('trophy', '🏆')} <b>{trophies}/500</b>",
+        f"<code>{bar}</code>",
+        f"Победы: {state['wins']} · Поражения: {state['losses']}",
+        "",
+        "<b>Награды:</b>",
+    ]
+    rows = []
+    for milestone, kind, value in TROPHY_REWARDS:
+        label = _trophy_reward_label(kind, value)
+        if milestone in state["claimed"]:
+            mark = emoji("claimed", "✅")
+            lines.append(f"{mark} <b>{milestone}</b> — {label}")
+        elif trophies >= milestone:
+            lines.append(f"🟢 <b>{milestone}</b> — {label} · доступно")
+            rows.append([InlineKeyboardButton(
+                text=f"Забрать награду · {milestone}",
+                icon_custom_emoji_id=EMOJI_IDS.get("trophy"),
+                callback_data=f"trophy:claim:{milestone}",
+            )])
+        else:
+            lines.append(f"▫️ <b>{milestone}</b> — {label}")
+    if trophies >= 500:
+        lines.extend(["", "🏁 Максимум достигнут: выше 500 трофеев пока нельзя."])
+    else:
+        lines.extend(["", "Награды можно забирать после достижения нужного рубежа."])
+    markup = InlineKeyboardMarkup(inline_keyboard=rows) if rows else None
+    content = "\n".join(lines)
+    if edit:
+        await _edit_message(target, content, reply_markup=markup, parse_mode="HTML")
+    else:
+        await target.answer(content, reply_markup=markup, parse_mode="HTML")
+
+
+@router.message(F.text=="Трофеи")
+async def trophy_road_screen(message: Message, db_pool):
+    await _show_trophy_road(message, db_pool, message.from_user.id)
+
+
+@router.callback_query(F.data.startswith("trophy:claim:"))
+async def trophy_claim_callback(c: CallbackQuery, db_pool):
+    try:
+        milestone = int(c.data.rsplit(":", 1)[1])
+        reward = await claim_trophy_reward(db_pool, c.from_user.id, milestone)
+    except (ValueError, RuntimeError) as exc:
+        return await c.answer(str(exc), show_alert=True)
+    label = _trophy_reward_label(reward["kind"], reward["value"])
+    await c.answer(f"Награда за {milestone} трофеев получена!")
+    await _show_trophy_road(c.message, db_pool, c.from_user.id, edit=True)
+    await c.message.answer(f"🎉 Получено: {label}", parse_mode="HTML")
+
 
 @router.message(F.text=="Кампания")
 async def campaign(message:Message,db_pool):
