@@ -3510,6 +3510,7 @@ async def equipment_screen(message:Message,db_pool):
     await message.answer(
         "🎒 ЭКИПИРОВКА\n\nВыбери бойца, которому хочешь назначить оружие или броню:",
         reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
+        parse_mode="HTML",
     )
 
 
@@ -3610,6 +3611,7 @@ async def equipment_slot_callback(c:CallbackQuery,db_pool):
             "\n".join(detail_lines)+"\n\n"+
             "Если слот уже занят, новый предмет автоматически заменит предыдущий.",
             reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
+            parse_mode="HTML",
         )
     except (ValueError,RuntimeError) as e:
         await c.answer(str(e),show_alert=True)
@@ -3624,6 +3626,7 @@ async def equipment_back_callback(c:CallbackQuery,db_pool):
     await c.message.edit_text(
         "🎒 ЭКИПИРОВКА\n\nВыбери бойца, которому хочешь назначить оружие или броню:",
         reply_markup=InlineKeyboardMarkup(inline_keyboard=rows) if rows else None,
+        parse_mode="HTML",
     )
 
 
