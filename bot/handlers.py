@@ -3664,6 +3664,9 @@ async def rewards_screen(message:Message,db_pool):
         level=data.get("level") if isinstance(data,dict) else None
         if drop.get("reward_type") == "shop":
             label = "Открыть купленный Starr Drop"
+        elif drop.get("reward_type") == "trophy_road":
+            milestone = data.get("milestone") if isinstance(data, dict) else None
+            label = f"Открыть Starr Drop · дорожка трофеев {milestone}" if milestone else "Открыть Starr Drop · дорожка трофеев"
         else:
             label=f"Открыть Starr Drop · уровень {level}" if level else "Открыть Starr Drop кампании"
         rows.append([InlineKeyboardButton(text=label,callback_data=f"campaign_drop:{drop['drop_id']}")])
