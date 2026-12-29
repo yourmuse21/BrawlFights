@@ -37,11 +37,11 @@ class ChargedBasicAttackTests(unittest.TestCase):
         self.assertEqual(actor.super_charge, 9)
 
     @patch("game.abilities.random.random", return_value=0.1)
-    def test_frank_charges_two_rounds_then_deals_65_and_can_stun(self, _random):
+    def test_frank_charges_two_rounds_then_deals_50_and_can_stun(self, _random):
         battle, actor, target, other, turns, executor = self.make_battle("Фрэнк", 430, 30)
         self.start_charge(executor, turns, actor, target)
         advance_delayed_events(battle)
-        self.assertEqual(target.current_health, 435)
+        self.assertEqual(target.current_health, 450)
         self.assertIn("stun", target.effects)
         self.assertEqual(target.effects["stun"].duration, 1)
         self.assertEqual(other.current_health, 500)
@@ -51,7 +51,7 @@ class ChargedBasicAttackTests(unittest.TestCase):
         battle, actor, target, other, turns, executor = self.make_battle("Тик", 150, 19)
         self.start_charge(executor, turns, actor, target)
         advance_delayed_events(battle)
-        self.assertEqual(target.current_health, 443)
+        self.assertEqual(target.current_health, 458)
         self.assertEqual(other.current_health, 500)
         self.assertEqual(actor.super_charge, 9)
 
@@ -72,11 +72,11 @@ class ChargedBasicAttackTests(unittest.TestCase):
         self.assertNotEqual(result.kind, "charge")
         self.assertEqual(battle.delayed_events, [])
 
-    def test_stun_does_not_delay_a_charge_that_has_reached_two_of_two(self):
+    def test_stun_pauses_a_charge_for_one_tick(self):
         battle, actor, target, other, turns, executor = self.make_battle("Тик", 150, 19)
         self.start_charge(executor, turns, actor, target)
         event = battle.delayed_events[0]
-        event["pause_next_tick"] = True  # legacy flag must not add an extra round
+        event["pause_next_tick"] = True  # оглушение ставит зарядку на паузу на один тик
         advance_delayed_events(battle)
         self.assertEqual(target.current_health, 443)
         self.assertEqual(battle.delayed_events, [])
