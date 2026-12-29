@@ -165,24 +165,23 @@ def test_bandit_lou_lasso_pulls_ally_and_grants_extra_action():
 
 
 def test_cold_blooded_nadjiya_vase_and_snake_combo():
-    battle, nadjiya, _, enemies = make_battle("Наджия", "Хладнокровная Наджия", (6, 1))
+    battle, nadjiya, _, enemies = make_battle("Наджия", "Хладнокровная Наджия", (6, 1, 2))
     enemies[0].effects["damage_boost"] = Effect("damage_boost", 2, 20)
-    result = execute_skin_attack(battle, nadjiya, enemies[0])
-    assert enemies[0].current_health == 470
+    result = execute_skin_attack(battle, nadjiya, enemies[0], enemies[2].unit_id)
+    assert enemies[0].current_health == 492
     assert enemies[1].current_health == 492
+    assert enemies[2].current_health == 478
     assert "damage_boost" not in enemies[0].effects
-    assert "stun" in enemies[0].effects
+    assert "stun" in enemies[2].effects
     assert "stun" in nadjiya.effects
-    assert len(result.affected_target_ids) == 2
+    assert len(result.affected_target_ids) == 3
 
 
-def test_cold_blooded_nadjiya_protects_ally_and_stores_half_damage_for_next_attack():
-    battle, nadjiya, ally, enemies = make_battle("Наджия", "Хладнокровная Наджия", (1,))
+def test_cold_blooded_nadjiya_protects_ally_and_stores_half_damage_for_next_snake():
+    battle, nadjiya, ally, enemies = make_battle("Наджия", "Хладнокровная Наджия", (1, 2))
     ally.effects["flat_shield"] = Effect("flat_shield", 99, 15, 2, max_power=15)
     execute_skin_defense(battle, nadjiya.unit_id, ally.unit_id)
 
-    # Проверяем реальное действие защищённого союзника: apply_damage()
-    # без source_id не может определить, кто именно наносит урон.
     turns = TurnManager(battle)
     executor = ActionExecutor(battle, turns)
     blocked = executor.execute(ActionCommand(
@@ -193,8 +192,10 @@ def test_cold_blooded_nadjiya_protects_ally_and_stores_half_damage_for_next_atta
     assert ally.effects["flat_shield"].power == 15
     assert nadjiya.effects["nadjiya_snake_damage_boost"].power == 15
 
-    dealt = battle.apply_attack_damage(nadjiya.unit_id, enemies[0].unit_id, 20)
-    assert dealt == 37
+    result = execute_skin_attack(battle, nadjiya, enemies[0], enemies[1].unit_id)
+    assert enemies[0].current_health == 492
+    assert enemies[1].current_health == 463
+    assert len(result.affected_target_ids) == 2
     assert "nadjiya_snake_damage_boost" not in nadjiya.effects
 
 
