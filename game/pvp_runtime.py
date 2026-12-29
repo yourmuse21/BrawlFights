@@ -210,6 +210,23 @@ class PvpRuntime:
         try:
             from game.trophies import apply_pvp_result
             results = await apply_pvp_result(self.db_pool, match.winner_id, match.loser_id)
+            # PvP-победа также входит в ежедневные первые три победы,
+            # за каждую из которых выдаётся отдельный Starr Drop.
+            try:
+                from database.queries import record_campaign_win
+                daily = await record_campaign_win(self.db_pool, match.winner_id)
+                if daily.get("drop_earned"):
+                    self.logger.info(
+                        "PvP win counted toward daily Starr Drop for %s (win %s)",
+                        match.winner_id, daily.get("wins"),
+                    )
+            except Exception:
+                # Не откатываем уже начисленные PvP-трофеи из-за ошибки
+                # отдельной системы ежедневных наград.
+                self.logger.exception(
+                    "Failed to count PvP win toward daily Starr Drops for %s",
+                    match.winner_id,
+                )
             for uid, result in results.items():
                 delta = int(result["delta"])
                 change = f"+{delta}" if delta > 0 else str(delta)
