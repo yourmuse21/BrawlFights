@@ -764,7 +764,7 @@ async def _show_trophy_road(target, db_pool, user_id: int, edit: bool = False):
     markup = InlineKeyboardMarkup(inline_keyboard=rows) if rows else None
     content = "\n".join(lines)
     if edit:
-        await _edit_message(target, content, reply_markup=markup, parse_mode="HTML")
+        await _edit_message(target, content, reply_markup=markup)
     else:
         await target.answer(content, reply_markup=markup, parse_mode="HTML")
 
