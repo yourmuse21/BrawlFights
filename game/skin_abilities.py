@@ -252,7 +252,21 @@ def execute_skin_attack(battle, actor, selected_target, secondary_target_id=None
         return _result(actor, [selected_target.unit_id], 0, kind="charge", charge_name="Снежкопад", charge_total=2)
 
     elif skin == "Пляжный Байрон":
-        # Механика атаки совпадает с обычным Байроном:
+        # Сначала снимаем положительные эффекты, чтобы щиты и усиления
+        # не продолжали действовать против яда Байрона.
+        positive_effects = {
+            "percent_shield", "flat_shield", "icy_shield",
+            "damage_boost", "damage_intercept", "damage_vampirism",
+            "damage_reflect", "negative_immunity", "dodge_chance",
+            "white_clouds", "white_regen", "vince_heal",
+            "frank_holiday_shield", "frank_holiday_damage_boost",
+            "next_attack_damage_boost", "volt_bodyguard",
+            "chester_flat_damage",
+        }
+        for key, effect in list(selected_target.effects.items()):
+            if key in positive_effects or effect.name in positive_effects:
+                selected_target.effects.pop(key, None)
+
         # 7 урона сразу и ещё по 7 в следующие два хода цели.
         hit(selected_target, 7)
         poison_key = "beach_byron_poison"
