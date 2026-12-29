@@ -61,6 +61,27 @@ class PvpRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(match.phase, "battle")
         self.assertIn(match.current_player_id, (101, 202))
 
+    async def test_test_bot_match_auto_confirms_bot_placement(self):
+        self.runtime = PvpRuntime()
+        result = await self.runtime.enqueue_bot(
+            515, team("Шелли"),
+            team("Динамайк") + team("Поко") + team("Мортис"),
+        )
+        self.assertEqual(result.status, "matched")
+        match = result.match
+        self.assertIsNotNone(match)
+        bot_id = next(uid for uid in match.player_ids if uid < 0)
+        self.assertIn(bot_id, self.runtime.bot_players)
+        self.assertIn(bot_id, match.ready)
+        self.assertNotIn(515, match.ready)
+        self.assertEqual(len(self.runtime.get(515)[1].visible_units(bot_id)), 3)
+
+        accepted, started, _ = await self.runtime.confirm_placement(515)
+        self.assertTrue(accepted)
+        self.assertTrue(started)
+        self.assertEqual(match.phase, "battle")
+        self.assertIn(match.current_player_id, (515, bot_id))
+
     async def test_attack_switches_turn_and_updates_server_timer_owner(self):
         self.runtime = PvpRuntime()
         await self.runtime.enqueue(31, team("Шелли", health=120, attack=20))
