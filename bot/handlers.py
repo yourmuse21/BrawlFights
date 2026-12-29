@@ -719,8 +719,10 @@ def _trophy_reward_label(kind, value):
     if kind == "starr_drops":
         return f"{emoji('starr_drop', '🎁')} {value} старр-дроп(ов)"
     if kind == "fighter":
-        return f"⚔️ Боец «{value}»"
-    return f"🎨 Скин «{value}»"
+        return f"{fighter_emoji(value, '⚔️')} Боец «{value}»"
+    if kind == "skin":
+        return f"{fighter_emoji('', '🎨', value)} Скин «{value}»"
+    return f"🎁 {value}"
 
 
 async def _show_trophy_road(target, db_pool, user_id: int, edit: bool = False):
