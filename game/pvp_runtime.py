@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import random
+import logging
 from dataclasses import dataclass
 from typing import Any
 
@@ -29,6 +30,8 @@ class PvpRuntime:
         self._queue_lock = asyncio.Lock()
         self.messages: dict[int, tuple[int, int]] = {}
         self.bot: Any = None
+        self.db_pool: Any = None
+        self.logger = logging.getLogger(__name__)
         self.bot_players: set[int] = set()
         self.bot_tasks: dict[int, asyncio.Task] = {}
         self._next_bot_id = -1
@@ -191,6 +194,36 @@ class PvpRuntime:
             # A presentation failure must not stop the bot's turn engine.
             return
 
+    async def _process_match_result(self, match: PvpMatch) -> None:
+        """Award trophies only for completed human-vs-human matches."""
+        if match.winner_id is None or match.loser_id is None:
+            return
+        if match.winner_id in self.bot_players or match.loser_id in self.bot_players:
+            return
+        if self.db_pool is None:
+            self.logger.error("PvP result not recorded: database pool is not attached (match %s)", match.match_id)
+            return
+        try:
+            from game.trophies import apply_pvp_result
+            results = await apply_pvp_result(self.db_pool, match.winner_id, match.loser_id)
+            for uid, result in results.items():
+                delta = int(result["delta"])
+                change = f"+{delta}" if delta > 0 else str(delta)
+                league = result["league"]
+                line = (
+                    f"🏆 <b>PvP-трофеи</b>\n"
+                    f"{'Победа' if result['won'] else 'Поражение'}: {change} трофеев\n"
+                    f"Баланс: <b>{result['after']}/500</b>\n"
+                    f"Лига матча: <b>{league}</b>"
+                )
+                if uid in self.messages and self.bot is not None:
+                    try:
+                        await self.bot.send_message(uid, line, parse_mode="HTML")
+                    except Exception:
+                        self.logger.warning("Could not send trophy result to %s", uid, exc_info=True)
+        except Exception:
+            self.logger.exception("Failed to apply PvP trophies for match %s", match.match_id)
+
     def attach_message(self, user_id: int, chat_id: int, message_id: int, bot: Any) -> None:
         self.bot = bot
         self.messages[int(user_id)] = (int(chat_id), int(message_id))
@@ -302,6 +335,7 @@ class PvpRuntime:
 
         result, finished = await self.manager.run_turn_action(match, int(user_id), apply)
         if finished:
+            await self._process_match_result(match)
             await self.notify(match, self._result_text(match))
             self._cleanup(match)
             return result, battle, "finished"
@@ -318,6 +352,7 @@ class PvpRuntime:
             raise ValueError("Активный PvP-матч не найден.")
         match, _ = current
         await self.manager.forfeit(int(user_id))
+        await self._process_match_result(match)
         await self.notify(match, self._result_text(match))
         self._cleanup(match)
         return match
@@ -332,6 +367,8 @@ class PvpRuntime:
         return f"🏆 PvP завершён! Победитель: игрок {match.winner_id}."
 
     async def _on_timeout(self, match: PvpMatch, kind: str) -> None:
+        if kind == "turn":
+            await self._process_match_result(match)
         await self.notify(match, self._result_text(match))
         self._cleanup(match)
 
