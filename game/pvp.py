@@ -77,6 +77,24 @@ class PvpManager:
             self._arm_timer(match, PLACEMENT_SECONDS, "placement")
             return "matched", match
 
+    async def create_private_match(self, user_id: int, opponent_id: int) -> PvpMatch:
+        """Create a dedicated match without consuming the public matchmaking queue."""
+        user_id, opponent_id = int(user_id), int(opponent_id)
+        if user_id == opponent_id:
+            raise ValueError("Для матча нужны два разных участника.")
+        async with self._queue_lock:
+            if user_id in self.user_to_match or opponent_id in self.user_to_match:
+                raise ValueError("Один из участников уже находится в матче.")
+            if user_id in self.waiting or opponent_id in self.waiting:
+                raise ValueError("Сначала выйдите из обычной очереди поиска.")
+            match = PvpMatch(self._next_match_id, (user_id, opponent_id))
+            self._next_match_id += 1
+            self.matches[match.match_id] = match
+            self.user_to_match[user_id] = match.match_id
+            self.user_to_match[opponent_id] = match.match_id
+            self._arm_timer(match, PLACEMENT_SECONDS, "placement")
+            return match
+
     async def cancel_search(self, user_id: int) -> bool:
         async with self._queue_lock:
             try:
