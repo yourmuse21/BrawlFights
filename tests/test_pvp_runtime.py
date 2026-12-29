@@ -89,7 +89,7 @@ class PvpRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.runtime = PvpRuntime()
         result = await self.runtime.enqueue_bot(
             616, team("Шелли", health=150, attack=10),
-            team("Динамайк", health=150, attack=25),
+            team("Шелли", health=150, attack=25),
         )
         match = result.match
         human_id = 616
