@@ -116,10 +116,13 @@ def test_beach_byron_attack_strips_buffs_and_applies_three_tick_poison():
     execute_skin_attack(battle, byron, target)
     assert "percent_shield" not in target.effects
     assert "damage_boost" not in target.effects
+    # Прямой урон Байрона наносится сразу, яд остаётся дополнительным эффектом.
+    assert target.current_health == 493
     assert target.effects["beach_byron_poison"].power == 6
+    assert target.effects["beach_byron_poison"].duration == 3
     for _ in range(3):
         battle.tick_effects(target.unit_id)
-    assert target.current_health == 482
+    assert target.current_health == 475
     assert "beach_byron_poison" not in target.effects
 
 
