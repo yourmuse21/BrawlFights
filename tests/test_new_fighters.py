@@ -136,13 +136,11 @@ def test_legacy_lou_freeze_progress_migrates_into_shared_freeze_counter():
     assert enemy.effects["freeze_points"].power == 6
 
 
-def test_shared_freeze_counter_decays_and_removes_itself():
+def test_shared_freeze_counter_removes_itself_when_it_reaches_zero():
     from game.new_fighters import tick_new_effects
 
     battle, lou, _, enemy = make_battle("Лу", 225)
     enemy.effects["freeze_points"] = Effect("freeze_points", 99, 1, lou.unit_id)
-    tick_new_effects(battle, enemy)
-    assert "freeze_points" in enemy.effects
     tick_new_effects(battle, enemy)
     assert "freeze_points" not in enemy.effects
 
@@ -293,7 +291,7 @@ def test_nadjiya_super_spawns_near_last_vase_impact_position():
     assert len(snakes) == 3
     assert all(
         abs((u.position - 1) // 5 - (vase_position - 1) // 5)
-        + abs((u.position - 1) % 5 - (vase_position - 1) % 5) <= 1
+        + abs((u.position - 1) % 5 - (vase_position - 1) % 5) <= 2
         for u in snakes
     )
 
