@@ -2720,6 +2720,8 @@ async def _pvp_publish_match(match, bot):
     if battle is None:
         return
     for uid in match.player_ids:
+        if uid in pvp_runtime.bot_players:
+            continue
         text = _pvp_placement_text(battle, uid)
         markup = _pvp_placement_markup(battle, uid)
         target = pvp_runtime.messages.get(uid)
@@ -2738,6 +2740,8 @@ async def _pvp_refresh_match(match, bot):
     if battle is None:
         return
     for uid in match.player_ids:
+        if uid in pvp_runtime.bot_players:
+            continue
         target = pvp_runtime.messages.get(uid)
         if not target:
             continue
@@ -2774,11 +2778,43 @@ async def pvp_search(c: CallbackQuery, db_pool):
         message = await c.message.answer(
             "🔎 <b>ПОИСК СОПЕРНИКА</b>\n\nТы добавлен в очередь PvP. Ожидай второго игрока.",
             reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                [InlineKeyboardButton(text="🤖 Тест против бота", callback_data="pvp:bot")],
                 [InlineKeyboardButton(text="Отменить поиск", callback_data="pvp:cancelsearch")]
             ]), parse_mode="HTML",
         )
         pvp_runtime.attach_message(c.from_user.id, c.from_user.id, message.message_id, c.bot)
         return
+    await _pvp_publish_match(result.match, c.bot)
+
+
+@router.callback_query(F.data == "pvp:bot")
+async def pvp_test_against_bot(c: CallbackQuery, db_pool):
+    current_message = pvp_runtime.messages.get(c.from_user.id)
+    if current_message is None or c.message is None or current_message[1] != c.message.message_id:
+        return await c.answer("Эта кнопка поиска уже неактуальна.", show_alert=True)
+    if not await pvp_runtime.cancel_search(c.from_user.id):
+        return await c.answer("Поиск уже завершён или отменён.", show_alert=True)
+    fighters = list(await get_team_battle_stats(db_pool, c.from_user.id))
+    if not fighters:
+        return await c.answer("Сначала собери команду из бойцов.", show_alert=True)
+    async with db_pool.acquire() as conn:
+        rows = await conn.fetch(
+            "SELECT name, base_health, base_attack FROM fighters ORDER BY random() LIMIT 3"
+        )
+    bot_fighters = [
+        {"name": str(row["name"]), "base_health": int(row["base_health"]),
+         "base_attack": int(row["base_attack"]), "active_skin_name": "default",
+         "weapon_damage_bonus": 0, "equipment_effects": []}
+        for row in rows
+    ]
+    if not bot_fighters:
+        return await c.answer("Не удалось собрать команду бота: каталог бойцов пуст.", show_alert=True)
+    try:
+        result = await pvp_runtime.enqueue_bot(c.from_user.id, fighters[:3], bot_fighters)
+    except (ValueError, RuntimeError) as exc:
+        return await c.answer(str(exc), show_alert=True)
+    pvp_runtime.attach_message(c.from_user.id, c.from_user.id, c.message.message_id, c.bot)
+    await c.answer("Соперник найден: бот 🤖")
     await _pvp_publish_match(result.match, c.bot)
 
 
@@ -2850,6 +2886,7 @@ async def pvp_confirm_placement(c: CallbackQuery):
     await c.answer("Расстановка подтверждена.")
     if started:
         await _pvp_refresh_match(match, c.bot)
+        pvp_runtime.schedule_bot_turn(match)
     else:
         target = pvp_runtime.messages.get(c.from_user.id)
         if target:
