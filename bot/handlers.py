@@ -795,6 +795,11 @@ async def campaign(message:Message,db_pool):
     if not p: return await message.answer("Сначала отправь /start.")
     await message.answer(f"КАМПАНИЯ\nОткрыто до уровня {min(p['campaign_level'],25)}. Выбери испытание:",reply_markup=campaign_keyboard(min(p['campaign_level'],26)))
 
+@router.callback_query(F.data == "pvp:locked")
+async def pvp_locked(c: CallbackQuery):
+    await c.answer("PvP откроется после победы на 25-м уровне кампании.", show_alert=True)
+
+
 @router.callback_query(F.data == "roborrubka:locked")
 async def roborrubka_locked(c: CallbackQuery):
     await c.answer("Роборубка откроется после победы на 25-м уровне.", show_alert=True)
@@ -2876,6 +2881,9 @@ async def _pvp_refresh_match(match, bot):
 
 @router.callback_query(F.data == "pvp:search")
 async def pvp_search(c: CallbackQuery, db_pool):
+    player = await get_player(db_pool, c.from_user.id)
+    if not player or int(player["campaign_level"]) < 26:
+        return await c.answer("PvP откроется после победы на 25-м уровне кампании.", show_alert=True)
     pvp_runtime.db_pool = db_pool
     active_session = await _get_or_restore_session(c.from_user.id, db_pool)
     if active_session is not None:
