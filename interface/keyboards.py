@@ -64,10 +64,14 @@ def shop_resources_keyboard():
 
 
 def modes_keyboard(unlocked: int):
+    available = unlocked >= 26
     return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="⚔️ PvP · найти соперника", callback_data="pvp:search")],
         [InlineKeyboardButton(
-            text="🤖 Роборубка" if unlocked >= 26 else "🔒 Роборубка · пройди уровень 25",
-            callback_data="roborrubka:start" if unlocked >= 26 else "roborrubka:locked"
+            text="⚔️ PvP · найти соперника" if available else "🔒 PvP · пройди уровень 25",
+            callback_data="pvp:search" if available else "pvp:locked",
+        )],
+        [InlineKeyboardButton(
+            text="🤖 Роборубка" if available else "🔒 Роборубка · пройди уровень 25",
+            callback_data="roborrubka:start" if available else "roborrubka:locked",
         )],
     ])
