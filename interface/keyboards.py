@@ -5,6 +5,7 @@ def main_menu():
     return ReplyKeyboardMarkup(keyboard=[
         [KeyboardButton(text="Кампания"),KeyboardButton(text="Магазин")],
         [KeyboardButton(text="Профиль"),KeyboardButton(text="Бойцы")],
+        [KeyboardButton(text="Трофеи")],
         [KeyboardButton(text="Команда"),KeyboardButton(text="Экипировка")],
         [KeyboardButton(text="Награды")],
         [KeyboardButton(text="Инвентарь")],
