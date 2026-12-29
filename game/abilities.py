@@ -248,8 +248,17 @@ def advance_delayed_events(battle, basic_only=False, side=None):
             remaining.append(event)
             continue
 
-        event["remaining_rounds"] -= 1
         kind = event["kind"]
+
+        # Зарядка начинается в момент действия бойца. Первый проход
+        # обработчика может приходиться на ту же фазу, поэтому не
+        # уменьшаем таймер и не разрешаем выстрелить в этот первый тик.
+        if event.get("skip_first_tick"):
+            event["skip_first_tick"] = False
+            remaining.append(event)
+            continue
+
+        event["remaining_rounds"] -= 1
 
         if event["remaining_rounds"] > 0:
             remaining.append(event)
