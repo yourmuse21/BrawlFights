@@ -403,7 +403,7 @@ def advance_delayed_events(battle, basic_only=False, side=None):
                     battle.apply_stun(target.unit_id, event["stun_duration"])
 
                 col = get_column(target.position)
-                row = get_row(target.position) + (-1 if side == "player" else 1)
+                row = get_row(target.position) + (-1 if event_side == "player" else 1)
 
                 while 0 <= row < 5:
                     behind = battle.get_unit_at(row * 5 + col + 1)
@@ -414,7 +414,7 @@ def advance_delayed_events(battle, basic_only=False, side=None):
                             battle.apply_damage(behind.unit_id, event["damage"])
                         if behind.is_alive:
                             battle.apply_stun(behind.unit_id, event["stun_duration"])
-                    row += -1 if side == "player" else 1
+                    row += -1 if event_side == "player" else 1
 
         elif kind == "tick_head":
             head = battle.get_unit(event["summon_id"])
