@@ -127,6 +127,7 @@ class PvpRuntime:
                 if not pending:
                     try:
                         await self.end_turn(bot_id)
+                        await self._refresh_match_messages(match)
                     except (ValueError, RuntimeError):
                         return
                     return
@@ -164,6 +165,7 @@ class PvpRuntime:
                 )
                 try:
                     _, _, status = await self.act(bot_id, unit.unit_id, target.unit_id)
+                    await self._refresh_match_messages(match)
                 except (ValueError, RuntimeError):
                     return
                 if status != "same":
@@ -176,6 +178,18 @@ class PvpRuntime:
             return
         finally:
             self.bot_tasks.pop(match_id, None)
+
+    async def _refresh_match_messages(self, match: PvpMatch) -> None:
+        """Push the current PvP state to both human players after a bot action."""
+        if self.bot is None or match.match_id not in self.battles:
+            return
+        try:
+            # Lazy import avoids a module cycle during bot startup.
+            from bot.handlers import _pvp_refresh_match
+            await _pvp_refresh_match(match, self.bot)
+        except Exception:
+            # A presentation failure must not stop the bot's turn engine.
+            return
 
     def attach_message(self, user_id: int, chat_id: int, message_id: int, bot: Any) -> None:
         self.bot = bot
