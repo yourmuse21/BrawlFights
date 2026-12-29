@@ -267,17 +267,22 @@ def execute_skin_attack(battle, actor, selected_target, secondary_target_id=None
             if key in positive_effects or effect.name in positive_effects:
                 selected_target.effects.pop(key, None)
 
-        # 7 урона сразу и ещё по 7 в следующие два хода цели.
-        hit(selected_target, 7)
+        # Яд наносит по 6 урона в конце каждого из трёх ходов цели.
+        # Первый эффект хранится под базовым ключом для совместимости
+        # с отображением и очисткой; повторные наложения получают суффикс.
         poison_key = "beach_byron_poison"
         stack_index = 1
-        while f"{poison_key}:{stack_index}" in selected_target.effects:
+        while (
+            poison_key in selected_target.effects
+            if stack_index == 1
+            else f"{poison_key}:{stack_index}" in selected_target.effects
+        ):
             stack_index += 1
-        selected_target.effects[f"{poison_key}:{stack_index}"] = Effect(
-            poison_key, 2, 7, actor.unit_id, False
+        effect_key = poison_key if stack_index == 1 else f"{poison_key}:{stack_index}"
+        selected_target.effects[effect_key] = Effect(
+            poison_key, 3, 6, actor.unit_id, False
         )
-        if selected_target.unit_id not in affected:
-            affected.append(selected_target.unit_id)
+        affected.append(selected_target.unit_id)
 
     elif skin == "Бандит Лу":
         for _ in range(3):
