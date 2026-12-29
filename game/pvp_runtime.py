@@ -31,6 +31,7 @@ class PvpRuntime:
         self.messages: dict[int, tuple[int, int]] = {}
         self.bot: Any = None
         self.db_pool: Any = None
+        self._processed_match_results: set[int] = set()
         self.logger = logging.getLogger(__name__)
         self.bot_players: set[int] = set()
         self.bot_tasks: dict[int, asyncio.Task] = {}
@@ -200,6 +201,9 @@ class PvpRuntime:
             return
         if match.winner_id in self.bot_players or match.loser_id in self.bot_players:
             return
+        if match.match_id in self._processed_match_results:
+            return
+        self._processed_match_results.add(match.match_id)
         if self.db_pool is None:
             self.logger.error("PvP result not recorded: database pool is not attached (match %s)", match.match_id)
             return
@@ -222,6 +226,7 @@ class PvpRuntime:
                     except Exception:
                         self.logger.warning("Could not send trophy result to %s", uid, exc_info=True)
         except Exception:
+            self._processed_match_results.discard(match.match_id)
             self.logger.exception("Failed to apply PvP trophies for match %s", match.match_id)
 
     def attach_message(self, user_id: int, chat_id: int, message_id: int, bot: Any) -> None:
