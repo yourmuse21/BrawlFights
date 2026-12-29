@@ -29,7 +29,7 @@ class SkinAttackTests(unittest.TestCase):
 
     def test_bandit_shelly_attack_and_weakness(self):
         battle, actor, enemies, _, result = self.attack("Шелли", "Бандитка Шелли")
-        self.assertEqual(result.damage, 45)
+        self.assertEqual(result.damage, 40)
         self.assertEqual(enemies[0].effects["weakness"].power, 20)
         self.assertEqual(battle.apply_attack_damage(enemies[0].unit_id, actor.unit_id, 100), 80)
 
@@ -55,7 +55,7 @@ class SkinAttackTests(unittest.TestCase):
         effect = enemies[0].effects["damage_taken_up"]
         self.assertEqual(effect.power, 15)
         self.assertEqual(effect.duration, 1)
-        self.assertEqual(battle.apply_damage(enemies[0].unit_id, 100), 110)
+        self.assertEqual(battle.apply_damage(enemies[0].unit_id, 100), 115)
 
     def test_explosive_dynamike_hits_all_and_heals(self):
         battle, actor, enemies, turns, executor = self.make_battle("Динамайк", "Взрывной волшебник Диномайк", (1, 2, 3))
@@ -76,7 +76,7 @@ class SkinAttackTests(unittest.TestCase):
         with patch("game.skin_abilities.random.random", return_value=1.0):
             _, _, enemies, _, result = self.attack("Ева", "Яблочная Ева")
         self.assertEqual(enemies[0].current_health, 470)
-        self.assertEqual(result.damage, 72)
+        self.assertEqual(result.damage, 30)
 
     def test_beach_frank_applies_40_percent_weakness(self):
         battle, _, enemies, _, _ = self.attack("Фрэнк", "Пляжный Фрэнк")
@@ -157,7 +157,7 @@ class SkinDefenseTests(unittest.TestCase):
     def test_bandit_buff_applies_to_ally_next_attack(self):
         self.apply("Шелли", "Бандитка Шелли")
         self.assertEqual(self.ally.effects["next_attack_damage_boost"].power, 20)
-        self.assertFalse(self.ally.effects["damage_boost"].round_based)
+        self.assertFalse(self.ally.effects["next_attack_damage_boost"].round_based)
 
     def test_pink_piper_heals_and_cleanses(self):
         from game.battle import Effect
