@@ -2638,6 +2638,8 @@ def _pvp_battle_text(battle, user_id):
             portrait = fighter_emoji(unit.fighter_name, "👤", unit.skin_name)
             position = _pvp_unit_position(unit)
             state = format_unit_state(unit)
+            if unit.skin_name != "default" and unit.fighter_name in {"Вайт", "Честер"}:
+                state = ""
             statuses = []
             if unit.rage_active:
                 statuses.append("Ярость +10%")
@@ -2695,7 +2697,16 @@ def _pvp_battle_markup(battle, user_id):
                     callback = f"pvp:act:{unit.unit_id}"
                 else:
                     callback = f"pvp:inspect:{unit.unit_id}"
-            buttons.append(InlineKeyboardButton(text=label, callback_data=callback))
+            custom_emoji_id = (
+                _unit_button_custom_emoji_id(unit, battle.battle)
+                if unit is not None else None
+            )
+            if custom_emoji_id:
+                buttons.append(InlineKeyboardButton(
+                    text="ㅤ", icon_custom_emoji_id=custom_emoji_id, callback_data=callback
+                ))
+            else:
+                buttons.append(InlineKeyboardButton(text=label, callback_data=callback))
         rows.append(buttons)
     rows.append([InlineKeyboardButton(text="📖 Обновить бой", callback_data="pvp:back")])
     if can_act:
