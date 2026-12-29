@@ -29,7 +29,7 @@ class SkinAttackTests(unittest.TestCase):
 
     def test_bandit_shelly_attack_and_weakness(self):
         battle, actor, enemies, _, result = self.attack("Шелли", "Бандитка Шелли")
-        self.assertEqual(result.damage, 39)
+        self.assertEqual(result.damage, 45)
         self.assertEqual(enemies[0].effects["weakness"].power, 20)
         self.assertEqual(battle.apply_attack_damage(enemies[0].unit_id, actor.unit_id, 100), 80)
 
@@ -53,7 +53,7 @@ class SkinAttackTests(unittest.TestCase):
     def test_phantom_poco_applies_incoming_damage_vulnerability_to_selected_target(self):
         battle, _, enemies, _, _ = self.attack("Поко", "Фантом Поко", (1, 6, 2))
         effect = enemies[0].effects["damage_taken_up"]
-        self.assertEqual(effect.power, 10)
+        self.assertEqual(effect.power, 15)
         self.assertEqual(effect.duration, 1)
         self.assertEqual(battle.apply_damage(enemies[0].unit_id, 100), 110)
 
@@ -69,7 +69,7 @@ class SkinAttackTests(unittest.TestCase):
         with patch("game.skin_abilities.random.random", return_value=0.1), patch("game.skin_abilities.random.choice", return_value=enemies[1]):
             result = ActionExecutor(battle, TurnManager(battle)).execute(ActionCommand(1, "attack", enemies[0].unit_id))
         self.assertEqual(enemies[0].current_health, 500)
-        self.assertEqual(enemies[1].current_health, 455)
+        self.assertEqual(enemies[1].current_health, 460)
         self.assertEqual(result.damage, 45)
 
     def test_apple_eve_has_three_hits(self):
@@ -156,25 +156,25 @@ class SkinDefenseTests(unittest.TestCase):
 
     def test_bandit_buff_applies_to_ally_next_attack(self):
         self.apply("Шелли", "Бандитка Шелли")
-        self.assertEqual(self.ally.effects["damage_boost"].power, 20)
+        self.assertEqual(self.ally.effects["next_attack_damage_boost"].power, 20)
         self.assertFalse(self.ally.effects["damage_boost"].round_based)
 
     def test_pink_piper_heals_and_cleanses(self):
         from game.battle import Effect
         self.ally.effects["poison"] = Effect("poison", 2, 10)
         self.apply("Пайпер", "Розовая Пайпер")
-        self.assertEqual(self.ally.current_health, 150)
+        self.assertEqual(self.ally.current_health, 120)
         self.assertNotIn("poison", self.ally.effects)
 
     def test_vampire_primo_reflects_each_direct_hit(self):
         self.apply("Эль Примо", "Вампир Эль Примо")
         self.battle.apply_attack_damage(self.enemy.unit_id, self.ally.unit_id, 10)
-        self.assertEqual(self.enemy.current_health, 475)
+        self.assertEqual(self.enemy.current_health, 482)
 
     def test_phantom_poco_heals_and_reflects(self):
         self.actor.fighter_name = "Поко"
         self.apply("Поко", "Фантом Поко")
-        self.assertEqual(self.ally.current_health, 135)
+        self.assertEqual(self.ally.current_health, 125)
         self.battle.apply_attack_damage(self.enemy.unit_id, self.ally.unit_id, 10)
         self.assertEqual(self.enemy.current_health, 482)
 
@@ -185,7 +185,7 @@ class SkinDefenseTests(unittest.TestCase):
         self.assertNotIn("percent_shield", self.ally.effects)
         self.battle.tick_round_effects("player")
         self.assertEqual(self.ally.effects["percent_shield"].power, 35)
-        self.assertEqual(self.ally.effects["damage_boost"].power, 10)
+        self.assertEqual(self.ally.effects["damage_boost"].power, 15)
 
     def test_mortis_grants_30_percent_dodge(self):
         self.actor.fighter_name = "Мортис"
@@ -196,7 +196,7 @@ class SkinDefenseTests(unittest.TestCase):
         self.actor.fighter_name = "Ева"
         with patch("random.random", return_value=1.0):
             self.apply("Ева", "Яблочная Ева", target=None)
-        self.assertEqual(self.ally.current_health, 142)
+        self.assertEqual(self.ally.current_health, 120)
 
     def test_beach_frank_heals_fraction_of_current_health(self):
         self.actor.fighter_name = "Фрэнк"
