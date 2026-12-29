@@ -24,9 +24,20 @@ def test_trophy_changes_and_caps():
     assert calculate_trophy_change(500, True) == (500, 0, "Алмаз")
 
 
-def test_trophy_road_has_all_29_exact_milestones():
+def test_trophy_road_has_all_29_exact_milestones_and_rewards():
+    expected = {
+        10: ("coins", 25), 20: ("gems", 10), 30: ("coins", 50),
+        40: ("starr_drops", 1), 50: ("gems", 10),
+        60: ("skin", "Звёздная Шелли"), 70: ("coins", 50),
+        80: ("starr_drops", 1), 90: ("gems", 10), 100: ("coins", 75),
+        115: ("fighter", "Вайт"), 130: ("starr_drops", 1),
+        150: ("starr_drops", 1), 165: ("gems", 15), 180: ("coins", 100),
+        195: ("coins", 100), 200: ("skin", "Эль Рудо Примо"),
+        225: ("coins", 150), 250: ("gems", 15), 275: ("fighter", "Скай"),
+        300: ("starr_drops", 3), 325: ("skin", "Поко Старр"),
+        350: ("coins", 150), 375: ("gems", 15), 400: ("fighter", "Честер"),
+        425: ("starr_drops", 1), 450: ("gems", 30), 475: ("coins", 500),
+        500: ("starr_drops", 5),
+    }
     assert len(TROPHY_REWARDS) == 29
-    assert [item[0] for item in TROPHY_REWARDS] == [
-        10,20,30,40,50,60,70,80,90,100,115,130,150,165,180,195,
-        200,225,250,275,300,325,350,375,400,425,450,475,500,
-    ]
+    assert {milestone: (kind, value) for milestone, kind, value in TROPHY_REWARDS} == expected
