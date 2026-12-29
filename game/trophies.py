@@ -13,7 +13,7 @@ LEAGUES = (
 
 TROPHY_REWARDS = (
     (10, "coins", 25), (20, "gems", 10), (30, "coins", 50),
-    (40, "starr_drops", 1), (50, "gems", 10), (60, "skin", "Звездная Шелли"),
+    (40, "starr_drops", 1), (50, "gems", 10), (60, "skin", "Звёздная Шелли"),
     (70, "coins", 50), (80, "starr_drops", 1), (90, "gems", 10),
     (100, "coins", 75), (115, "fighter", "Вайт"), (130, "starr_drops", 1),
     (150, "starr_drops", 1), (165, "gems", 15), (180, "coins", 100),
