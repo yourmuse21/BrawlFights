@@ -177,12 +177,22 @@ def test_cold_blooded_nadjiya_protects_ally_and_stores_half_damage_for_next_atta
     battle, nadjiya, ally, enemies = make_battle("Наджия", "Хладнокровная Наджия", (1,))
     ally.effects["flat_shield"] = Effect("flat_shield", 99, 15, 2, max_power=15)
     execute_skin_defense(battle, nadjiya.unit_id, ally.unit_id)
-    assert battle.apply_damage(ally.unit_id, 40) == 0
+
+    # Проверяем реальное действие защищённого союзника: apply_damage()
+    # без source_id не может определить, кто именно наносит урон.
+    turns = TurnManager(battle)
+    executor = ActionExecutor(battle, turns)
+    blocked = executor.execute(ActionCommand(
+        ally.unit_id, "attack", enemies[0].unit_id
+    ))
+    assert blocked.damage == 0
+    assert enemies[0].current_health == 500
     assert ally.effects["flat_shield"].power == 15
-    assert nadjiya.effects["nadjiya_next_damage"].power == 20
+    assert nadjiya.effects["nadjiya_snake_damage_boost"].power == 20
+
     dealt = battle.apply_attack_damage(nadjiya.unit_id, enemies[0].unit_id, 20)
     assert dealt == 40
-    assert "nadjiya_next_damage" not in nadjiya.effects
+    assert "nadjiya_snake_damage_boost" not in nadjiya.effects
 
 
 def test_sandbox_can_add_a_fighter_with_a_skin():
