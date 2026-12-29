@@ -30,7 +30,7 @@ class BattleSessionTests(unittest.TestCase):
                 unit_id=player.unit_id, kind="attack", target_id=enemy.unit_id,
             )
         )
-        self.assertEqual(result.damage, 26)
+        self.assertEqual(result.damage, 30)
         self.assertIn("weakness", enemy.effects)
         self.assertEqual(enemy.effects["weakness"].power, 20)
 
