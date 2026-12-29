@@ -4,6 +4,11 @@
 - The main menu's «Режимы» section contains PvP.
 - Players are paired through one process-wide queue.
 - Search can be cancelled before pairing without a loss.
+- While waiting in the public queue, a player can switch to a dedicated «Тест против бота» match.
+- Bot test matches are created outside the public queue and do not consume or cancel another human's queued search.
+- The bot builds a random three-fighter team from the fighter catalogue and automatically confirms its placement.
+- Bot actions have a variable 2.2–4.0 second pause. It checks legal targets, prioritizes low-health targets and prefers attacks that can finish a fighter.
+- The battle screen labels the opponent as «Команда бота» and shows «Ход бота» when appropriate.
 - Each match owns a separate shared battle state and lock.
 - Each player sees only their own positions during placement.
 - Placement has a 5-minute server timer; an unfinished placement ends without a winner or loser.
@@ -30,4 +35,5 @@ PvP match state and timers are currently in process memory. A bot process restar
 - GitHub Actions Python compile step succeeded on the latest PvP integration run.
 - PvP manager, battle, and runtime tests passed in the latest run: 401 tests passed overall, including the second-player skin/super, attack handoff, private placement, and end-turn checks.
 - The repository-wide suite still reports 60 failures in existing non-PvP tests. The same 60-failure baseline appeared in earlier development-branch runs; the full repository suite is therefore not green.
-- Telegram UI handlers compile successfully, but the build has not yet been tested live by two Telegram accounts.
+- The PvP test bot has automated runtime tests for its automatic placement, isolation from the public queue, and a legal attack with turn handoff.
+- Telegram UI handlers compile successfully; the bot-versus-player flow still needs a live check in the dev bot.
