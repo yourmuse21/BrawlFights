@@ -390,6 +390,15 @@ class Battle:
         import random
         damage = base_damage * 110 // 100 if attacker.rage_active else base_damage
         damage += attacker.damage_bonus
+
+        # Пассивка Шелли: прямые попадания по врагам на той же
+        # горизонтали или вертикали наносят на 50% больше урона.
+        if attacker.fighter_name == "Шелли":
+            same_row = (attacker.position - 1) // 5 == (target.position - 1) // 5
+            same_column = (attacker.position - 1) % 5 == (target.position - 1) % 5
+            if same_row or same_column:
+                damage = damage * 150 // 100
+
         flat_boost = attacker.effects.get("chester_flat_damage")
         if flat_boost is not None: damage += flat_boost.power
         mark = target.effects.get("vince_mark")
