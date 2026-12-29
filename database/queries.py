@@ -683,7 +683,7 @@ async def get_pending_campaign_starr_drops(pool, user_id):
     async with pool.acquire() as c:
         return await c.fetch(
             """SELECT drop_id,reward_type,reward_data,created_at FROM starr_drops
-               WHERE user_id=$1 AND reward_type IN ('campaign','lucky','shop') AND opened_at IS NULL
+               WHERE user_id=$1 AND reward_type IN ('campaign','lucky','shop','trophy_road') AND opened_at IS NULL
                ORDER BY created_at,drop_id""",
             user_id,
         )
