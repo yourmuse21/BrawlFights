@@ -218,7 +218,7 @@ class PvpRuntime:
                 )
                 if uid in self.messages and self.bot is not None:
                     try:
-                        await self.bot.send_message(uid, line, parse_mode="HTML")
+                        await self.bot.send_message(self.messages[uid][0], line, parse_mode="HTML")
                     except Exception:
                         self.logger.warning("Could not send trophy result to %s", uid, exc_info=True)
         except Exception:
