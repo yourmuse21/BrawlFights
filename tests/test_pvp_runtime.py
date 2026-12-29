@@ -95,8 +95,9 @@ class PvpRuntimeTests(unittest.IsolatedAsyncioTestCase):
         human_id = 616
         bot_id = next(uid for uid in match.player_ids if uid < 0)
         await self.runtime.confirm_placement(human_id)
-        await self.runtime.manager.start_turn_timer(match, bot_id)
         battle = self.runtime.get(human_id)[1]
+        battle.turns.current_side = battle.side_for(bot_id)
+        await self.runtime.manager.start_turn_timer(match, bot_id)
         human_unit = battle.visible_units(human_id)[0]
         before = human_unit.current_health
 
