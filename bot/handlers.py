@@ -2872,6 +2872,7 @@ async def _pvp_refresh_match(match, bot):
 
 @router.callback_query(F.data == "pvp:search")
 async def pvp_search(c: CallbackQuery, db_pool):
+    pvp_runtime.db_pool = db_pool
     active_session = await _get_or_restore_session(c.from_user.id, db_pool)
     if active_session is not None:
         return await c.answer("Сначала заверши или отмени текущий бой.", show_alert=True)
