@@ -895,10 +895,11 @@ async def reset_player_progress(pool, user_id):
             await c.execute("DELETE FROM currency_transactions WHERE user_id=$1", user_id)
             await c.execute("DELETE FROM starr_drops WHERE user_id=$1", user_id)
             await c.execute("DELETE FROM player_daily_stats WHERE user_id=$1", user_id)
+            await c.execute("DELETE FROM player_trophy_claims WHERE user_id=$1", user_id)
 
             await c.execute(
                 """UPDATE players
-                   SET coins=100, gems=10, campaign_level=1, updated_at=NOW()
+                   SET coins=100, gems=10, campaign_level=1, trophies=0, pvp_wins=0, pvp_losses=0, updated_at=NOW()
                    WHERE user_id=$1""",
                 user_id,
             )
