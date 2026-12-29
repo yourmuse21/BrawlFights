@@ -267,9 +267,9 @@ def execute_skin_attack(battle, actor, selected_target, secondary_target_id=None
             if key in positive_effects or effect.name in positive_effects:
                 selected_target.effects.pop(key, None)
 
-        # Яд наносит по 6 урона в конце каждого из трёх ходов цели.
-        # Первый эффект хранится под базовым ключом для совместимости
-        # с отображением и очисткой; повторные наложения получают суффикс.
+        # Прямой урон, как у обычной атаки Байрона, сохраняется.
+        # Дополнительно яд наносит по 6 урона в конце трёх ходов цели.
+        hit(selected_target, 7)
         poison_key = "beach_byron_poison"
         stack_index = 1
         while (
