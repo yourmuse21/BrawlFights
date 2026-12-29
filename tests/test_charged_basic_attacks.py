@@ -78,8 +78,9 @@ class ChargedBasicAttackTests(unittest.TestCase):
         event = battle.delayed_events[0]
         event["pause_next_tick"] = True  # оглушение ставит зарядку на паузу на один тик
         advance_delayed_events(battle)
-        self.assertEqual(target.current_health, 443)
-        self.assertEqual(battle.delayed_events, [])
+        self.assertEqual(target.current_health, 500)
+        self.assertEqual(len(battle.delayed_events), 1)
+        self.assertFalse(battle.delayed_events[0]["pause_next_tick"])
 
 
     def test_charging_fighter_automatically_spends_next_player_action(self):
