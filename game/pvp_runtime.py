@@ -89,9 +89,7 @@ class PvpRuntime:
                 )
                 self._match_locks[match.match_id] = asyncio.Lock()
                 battle = self.battles[match.match_id]
-                for unit in battle.visible_units(bot_id):
-                    # Bot starts in its default top-side formation.
-                    battle.place(bot_id, unit.unit_id, unit.position)
+                # Bot units are created directly in their default top-side cells.
                 battle.confirm_placement(bot_id)
                 accepted, started = await self.manager.confirm_placement(bot_id)
                 if not accepted or started:
