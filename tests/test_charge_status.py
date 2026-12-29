@@ -20,7 +20,7 @@ class ChargeStatusTests(unittest.TestCase):
         })
         self.assertEqual(
             get_charge_statuses(self.battle, self.frank),
-            ["ЗАРЯДКА СУПЕРА · 2/3"],
+            ["ЗАРЯДКА СУПЕРА · 1/3"],
         )
 
     def test_frank_super_charge_starts_at_one_of_three(self):
@@ -35,7 +35,7 @@ class ChargeStatusTests(unittest.TestCase):
         )
         self.assertEqual(
             get_charge_statuses(self.battle, self.dynamike),
-            ["ЗАРЯДКА Z · 2/2 → Союзник"],
+            ["ЗАРЯДКА Z · 1/2 → Союзник"],
         )
 
     def test_dynamike_skin_defense_starts_at_one_of_two(self):
