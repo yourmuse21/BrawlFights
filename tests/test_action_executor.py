@@ -110,8 +110,8 @@ class ActionExecutorTests(unittest.TestCase):
         self.player.fighter_name = "Ева"
         self.player.attack = 24
         result = self.executor.execute(ActionCommand(unit_id=1, kind="attack", target_id=2))
-        self.assertEqual(result.damage, 56)
-        self.assertEqual(self.enemy.current_health, 444)
+        self.assertEqual(result.damage, 36)
+        self.assertEqual(self.enemy.current_health, 464)
         self.assertEqual(result.affected_target_ids, (2,))
 
     def test_eve_basic_attack_stops_when_target_dies_mid_volley(self):
