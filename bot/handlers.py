@@ -2672,7 +2672,7 @@ def _pvp_battle_text(battle, user_id):
             effect_text = " · Эффекты: " + ", ".join(statuses) if statuses else " · Эффекты: нет"
             lines.append(
                 f"{alive}{portrait} <b>{unit.fighter_name}</b>{state}{skin} · "
-                f"❤️ {unit.current_health}/{unit.max_health} HP · клетка {position}{effect_text}"
+                f"{emoji('health', '❤️')} {unit.current_health}/{unit.max_health} HP · клетка {position}{effect_text}"
             )
 
     turn_label = (
@@ -2727,7 +2727,9 @@ def _pvp_battle_markup(battle, user_id):
             else:
                 buttons.append(InlineKeyboardButton(text=label, callback_data=callback))
         rows.append(buttons)
-    rows.append([InlineKeyboardButton(text="📖 Обновить бой", callback_data="pvp:back")])
+    if not can_act:
+        # Ход соперника/бота будет передан автоматически, экран обновляется сам.
+        pass
     if can_act:
         rows.append([InlineKeyboardButton(text="⏭ Завершить ход", callback_data="pvp:endturn")])
     rows.append([InlineKeyboardButton(text="🚪 Сдаться", callback_data="pvp:forfeit")])
