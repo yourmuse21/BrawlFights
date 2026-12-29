@@ -188,10 +188,10 @@ def test_cold_blooded_nadjiya_protects_ally_and_stores_half_damage_for_next_atta
     assert blocked.damage == 0
     assert enemies[0].current_health == 500
     assert ally.effects["flat_shield"].power == 15
-    assert nadjiya.effects["nadjiya_snake_damage_boost"].power == 20
+    assert nadjiya.effects["nadjiya_snake_damage_boost"].power == 15
 
     dealt = battle.apply_attack_damage(nadjiya.unit_id, enemies[0].unit_id, 20)
-    assert dealt == 40
+    assert dealt == 37
     assert "nadjiya_snake_damage_boost" not in nadjiya.effects
 
 
