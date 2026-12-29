@@ -2601,27 +2601,105 @@ def _pvp_placement_markup(battle, user_id, selected_id=None):
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
+def _pvp_unit_position(unit):
+    positions = sorted(getattr(unit, "occupied_positions", ()) or ())
+    if not positions:
+        return "—"
+    position = int(positions[0])
+    return f"{(position - 1) // 5 + 1}.{(position - 1) % 5 + 1}"
+
+
 def _pvp_battle_text(battle, user_id):
-    side = battle.side_for(user_id)
-    super_charge = battle.battle.get_team_super_charge(side)
+    from game.charge_status import get_charge_statuses
+    from game.effect_display import format_effect_status
+
+    own_side = battle.side_for(user_id)
+    enemy_side = "enemy" if own_side == "player" else "player"
+    own_charge = battle.battle.get_team_super_charge(own_side)
+    enemy_charge = battle.battle.get_team_super_charge(enemy_side)
+    current_id = battle.player_ids[0] if battle.turns.current_side == "player" else battle.player_ids[1]
     lines = [
-        "⚔️ <b>PvP · БОЙ</b>", "",
-        f"⭐ Заряд супера команды: {super_charge}%",
-        "", format_battle_board(battle.battle), "",
+        "⚔️ <b>PvP · БОЙ</b>",
+        f"⭐ Супер твоей команды: {own_charge}% · Соперника: {enemy_charge}%",
+        "Поле и состояние обеих команд обновляются после каждого действия.",
     ]
-    current = battle.player_ids[0] if battle.turns.current_side == "player" else battle.player_ids[1]
-    lines.append("🟢 Твой ход." if current == user_id else "⌛ Ход соперника.")
-    lines.append("Выбирай бойца, который ещё не действовал.")
-    return "\n".join(lines)
+
+    for side, title in ((own_side, "🟦 ТВОЯ КОМАНДА"), (enemy_side, "🟥 КОМАНДА СОПЕРНИКА")):
+        lines.append("\\n" + title)
+        units = sorted(
+            (u for u in battle.battle.units.values() if u.side == side and not u.is_summon),
+            key=lambda u: (u.position, u.unit_id),
+        )
+        if not units:
+            lines.append("— бойцов нет —")
+            continue
+        for unit in units:
+            alive = "☠️ " if not unit.is_alive else ""
+            portrait = fighter_emoji(unit.fighter_name, "👤", unit.skin_name)
+            position = _pvp_unit_position(unit)
+            state = format_unit_state(unit)
+            statuses = []
+            if unit.rage_active:
+                statuses.append("Ярость +10%")
+            statuses.extend(get_charge_statuses(battle.battle, unit))
+            for effect in unit.effects.values():
+                label = format_effect_status(effect)
+                if label:
+                    statuses.append(label)
+            for event in battle.battle.delayed_events:
+                if event.get("target_id") == unit.unit_id:
+                    kind = event.get("kind", "эффект")
+                    remaining = max(0, int(event.get("remaining_rounds", 0)))
+                    statuses.append(f"⏳ {kind} ({remaining})")
+            skin = f" · {unit.skin_name}" if unit.skin_name != "default" else ""
+            effect_text = " · Эффекты: " + ", ".join(statuses) if statuses else " · Эффекты: нет"
+            lines.append(
+                f"{alive}{portrait} <b>{unit.fighter_name}</b>{state}{skin} · "
+                f"❤️ {unit.current_health}/{unit.max_health} HP · клетка {position}{effect_text}"
+            )
+
+    lines.append("\\n" + ("🟢 ТВОЙ ХОД" if current_id == user_id else "⌛ ХОД СОПЕРНИКА"))
+    if current_id == user_id:
+        lines.append("Выбери своего бойца на поле кнопками ниже.")
+    else:
+        lines.append("Ожидай действия соперника. Можно просматривать бойцов на поле.")
+    return "\\n".join(lines)
 
 
 def _pvp_battle_markup(battle, user_id):
-    pending = [u for u in battle.turns.get_pending_units() if battle.owns(user_id, u.unit_id)]
-    rows = [[InlineKeyboardButton(
-        text=f"{_unit_button_emoji(u, battle.battle)} {u.fighter_name} · {u.current_health}/{u.max_health}",
-        callback_data=f"pvp:act:{u.unit_id}",
-    )] for u in pending]
-    rows.append([InlineKeyboardButton(text="⏭ Завершить ход", callback_data="pvp:endturn")])
+    pending = {
+        u.unit_id for u in battle.turns.get_pending_units()
+        if battle.owns(user_id, u.unit_id)
+    }
+    can_act = (
+        battle.player_ids[0 if battle.turns.current_side == "player" else 1] == user_id
+        and not battle.finished
+    )
+    cells = {
+        position: unit
+        for unit in battle.battle.units.values()
+        if unit.is_alive
+        for position in unit.occupied_positions
+    }
+    rows = []
+    for row in range(5):
+        buttons = []
+        for column in range(5):
+            position = row * 5 + column + 1
+            unit = cells.get(position)
+            if unit is None:
+                label, callback = "ㅤ", "pvp:noop"
+            else:
+                label = _unit_button_emoji(unit, battle.battle)
+                if battle.owns(user_id, unit.unit_id) and can_act and unit.unit_id in pending:
+                    callback = f"pvp:act:{unit.unit_id}"
+                else:
+                    callback = f"pvp:inspect:{unit.unit_id}"
+            buttons.append(InlineKeyboardButton(text=label, callback_data=callback))
+        rows.append(buttons)
+    rows.append([InlineKeyboardButton(text="📖 Обновить бой", callback_data="pvp:back")])
+    if can_act:
+        rows.append([InlineKeyboardButton(text="⏭ Завершить ход", callback_data="pvp:endturn")])
     rows.append([InlineKeyboardButton(text="🚪 Сдаться", callback_data="pvp:forfeit")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
@@ -2771,6 +2849,31 @@ async def pvp_confirm_placement(c: CallbackQuery):
                     [InlineKeyboardButton(text="🚪 Сдаться", callback_data="pvp:forfeit")]
                 ]),
             )
+
+
+@router.callback_query(F.data.startswith("pvp:inspect:"))
+async def pvp_inspect_unit(c: CallbackQuery):
+    current = pvp_runtime.get(c.from_user.id)
+    if current is None:
+        return await c.answer("PvP-матч не найден.", show_alert=True)
+    _, battle = current
+    unit_id = int(c.data.rsplit(":", 1)[1])
+    unit = battle.battle.get_unit(unit_id)
+    if unit is None:
+        return await c.answer("Боец больше не найден.", show_alert=True)
+    side_label = "Твоя команда" if battle.owns(c.from_user.id, unit_id) else "Команда соперника"
+    position = _pvp_unit_position(unit)
+    status = "жив" if unit.is_alive else "выбыл"
+    details = (
+        f"{fighter_emoji(unit.fighter_name, '👤', unit.skin_name)} {unit.fighter_name} · {side_label}\\n"
+        f"❤️ {unit.current_health}/{unit.max_health} HP · клетка {position} · {status}"
+    )
+    if unit.effects:
+        from game.effect_display import format_effect_status
+        effects = [format_effect_status(effect) for effect in unit.effects.values()]
+        effects = [value for value in effects if value]
+        details += "\\n" + ("Эффекты: " + ", ".join(effects) if effects else "Эффекты: нет")
+    await c.answer(details, show_alert=True)
 
 
 @router.callback_query(F.data.startswith("pvp:act:"))
