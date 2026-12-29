@@ -730,7 +730,7 @@ async def _show_trophy_road(target, db_pool, user_id: int, edit: bool = False):
     lower = int(league["minimum"])
     upper = int(league["maximum"])
     progress = 10 if upper == lower else max(0, min(10, round((trophies - lower) / (upper - lower) * 10)))
-    bar = "▰" * progress + "▱" * (10 - progress)
+    bar = emoji("trophy", "🏆") * progress + "▫️" * (10 - progress)
     league_key = {"Бронза": "league_bronze", "Серебро": "league_silver",
                   "Золото": "league_gold", "Алмаз": "league_diamond"}[league["name"]]
     lines = [
@@ -3659,7 +3659,7 @@ async def rewards_screen(message:Message,db_pool):
         win_number=data.get("win") if isinstance(data,dict) else None
         label=f"Открыть ежедневный Starr Drop · победа {win_number}" if win_number else "Открыть ежедневный Starr Drop"
         rows.append([InlineKeyboardButton(text=label,callback_data=f"daily_drop:{drop['drop_id']}")])
-    for drop in campaign_pending[:10]:
+    for drop in campaign_pending[:50]:
         data=drop["reward_data"] or {}
         level=data.get("level") if isinstance(data,dict) else None
         if drop.get("reward_type") == "shop":
