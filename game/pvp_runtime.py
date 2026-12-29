@@ -6,11 +6,13 @@ created by the bot process and owns isolated battle state for every match.
 from __future__ import annotations
 
 import asyncio
+import random
 from dataclasses import dataclass
 from typing import Any
 
 from game.pvp import PvpManager, PvpMatch
 from game.pvp_battle import PvpBattle
+from game.targeting import get_available_targets
 
 
 @dataclass
@@ -27,6 +29,9 @@ class PvpRuntime:
         self._queue_lock = asyncio.Lock()
         self.messages: dict[int, tuple[int, int]] = {}
         self.bot: Any = None
+        self.bot_players: set[int] = set()
+        self.bot_tasks: dict[int, asyncio.Task] = {}
+        self._next_bot_id = -1
         self.manager = PvpManager(on_timeout=self._on_timeout)
 
     async def enqueue(self, user_id: int, fighters: list[dict]) -> PvpQueueResult:
@@ -58,6 +63,127 @@ class PvpRuntime:
                     raise
             return PvpQueueResult(status, match)
 
+    async def enqueue_bot(self, user_id: int, fighters: list[dict], bot_fighters: list[dict]) -> PvpQueueResult:
+        """Starts a private test match against a server-controlled bot."""
+        user_id = int(user_id)
+        if not fighters or len(fighters) > 3 or not bot_fighters or len(bot_fighters) > 3:
+            raise ValueError("Для тестового PvP нужны две команды по 1–3 бойца.")
+        async with self._queue_lock:
+            if user_id in self.teams or self.manager.get_match(user_id) is not None or user_id in self.manager.waiting:
+                raise ValueError("Сначала отмени текущий поиск PvP.")
+            bot_id = self._next_bot_id
+            self._next_bot_id -= 1
+            self.teams[user_id] = [dict(row) for row in fighters]
+            self.teams[bot_id] = [dict(row) for row in bot_fighters]
+            self.bot_players.add(bot_id)
+            try:
+                status, match = await self.manager.enqueue(user_id)
+                if status != "queued":
+                    raise RuntimeError("Не удалось создать очередь тестового матча.")
+                status, match = await self.manager.enqueue(bot_id)
+                if status != "matched" or match is None:
+                    raise RuntimeError("Не удалось создать тестовый PvP-матч.")
+                self.battles[match.match_id] = PvpBattle.create(
+                    match.match_id, match.player_ids,
+                    {uid: self.teams[uid] for uid in match.player_ids},
+                )
+                self._match_locks[match.match_id] = asyncio.Lock()
+                battle = self.battles[match.match_id]
+                for unit in battle.visible_units(bot_id):
+                    # Bot starts in its default top-side formation.
+                    battle.place(bot_id, unit.unit_id, unit.position)
+                battle.confirm_placement(bot_id)
+                accepted, started = await self.manager.confirm_placement(bot_id)
+                if not accepted or started:
+                    raise RuntimeError("Не удалось подтвердить расстановку бота.")
+                return PvpQueueResult("matched", match)
+            except Exception:
+                await self.manager.cancel_search(user_id)
+                await self.manager.cancel_search(bot_id)
+                match = self.manager.get_match(user_id)
+                if match is not None:
+                    await self.manager.finish_match(match, None, None)
+                self.teams.pop(user_id, None)
+                self.teams.pop(bot_id, None)
+                self.bot_players.discard(bot_id)
+                raise
+
+    def schedule_bot_turn(self, match: PvpMatch) -> None:
+        bot_id = match.current_player_id
+        if bot_id not in self.bot_players or match.phase != "battle":
+            return
+        existing = self.bot_tasks.get(match.match_id)
+        if existing is not None and not existing.done():
+            return
+        self.bot_tasks[match.match_id] = asyncio.create_task(self._run_bot_turn(match.match_id))
+
+    async def _run_bot_turn(self, match_id: int) -> None:
+        try:
+            while True:
+                match = self.manager.matches.get(match_id)
+                if match is None or match.phase != "battle":
+                    return
+                bot_id = match.current_player_id
+                if bot_id not in self.bot_players:
+                    return
+                current = self.get(bot_id)
+                if current is None:
+                    return
+                _, battle = current
+                pending = [u for u in battle.turns.get_pending_units() if battle.owns(bot_id, u.unit_id)]
+                if not pending:
+                    try:
+                        await self.end_turn(bot_id)
+                    except (ValueError, RuntimeError):
+                        return
+                    return
+                # A short, variable pause makes the bot's turn readable and
+                # avoids instant multi-action bursts in Telegram.
+                await asyncio.sleep(random.uniform(2.2, 4.0))
+                current = self.get(bot_id)
+                if current is None or current[0].current_player_id != bot_id:
+                    return
+                _, battle = current
+                pending = [u for u in battle.turns.get_pending_units() if battle.owns(bot_id, u.unit_id)]
+                if not pending:
+                    continue
+                choices = []
+                for unit in pending:
+                    attack_type = battle.attack_type_for(unit)
+                    targets = get_available_targets(battle.battle, unit, attack_type=attack_type)
+                    if targets:
+                        target = min(
+                            targets,
+                            key=lambda t: (t.current_health / max(1, t.max_health), t.current_health, -t.attack),
+                        )
+                        choices.append((unit, target))
+                if not choices:
+                    await self.end_turn(bot_id)
+                    return
+                # Prefer a likely knockout, then a stronger attacker.
+                unit, target = max(
+                    choices,
+                    key=lambda pair: (
+                        pair[1].current_health <= pair[0].attack,
+                        pair[0].attack,
+                        -pair[1].current_health,
+                    ),
+                )
+                try:
+                    _, _, status = await self.act(bot_id, unit.unit_id, target.unit_id)
+                except (ValueError, RuntimeError):
+                    return
+                if status != "same":
+                    return
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            # Keep the Telegram update loop alive if an AI turn encounters an
+            # unexpected ability/targeting edge case.
+            return
+        finally:
+            self.bot_tasks.pop(match_id, None)
+
     def attach_message(self, user_id: int, chat_id: int, message_id: int, bot: Any) -> None:
         self.bot = bot
         self.messages[int(user_id)] = (int(chat_id), int(message_id))
@@ -66,6 +192,8 @@ class PvpRuntime:
         if self.bot is None:
             return
         for uid in match.player_ids:
+            if uid in self.bot_players:
+                continue
             target = self.messages.get(uid)
             if target is None:
                 continue
@@ -173,6 +301,8 @@ class PvpRuntime:
 
         next_player = match.current_player_id
         status = "opponent" if next_player != int(user_id) else "same"
+        if next_player in self.bot_players:
+            self.schedule_bot_turn(match)
         return result, battle, status
 
     async def forfeit(self, user_id: int) -> PvpMatch:
@@ -199,12 +329,16 @@ class PvpRuntime:
         self._cleanup(match)
 
     def _cleanup(self, match: PvpMatch) -> None:
+        task = self.bot_tasks.pop(match.match_id, None)
+        if task is not None and task is not asyncio.current_task():
+            task.cancel()
         self.battles.pop(match.match_id, None)
         self._match_locks.pop(match.match_id, None)
         for uid in match.player_ids:
             self.messages.pop(uid, None)
         for uid in match.player_ids:
             self.teams.pop(uid, None)
+            self.bot_players.discard(uid)
 
     async def shutdown(self) -> None:
         await self.manager.shutdown()
