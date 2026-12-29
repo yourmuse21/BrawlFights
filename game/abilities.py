@@ -251,6 +251,13 @@ def advance_delayed_events(battle, basic_only=False, side=None):
 
         kind = event["kind"]
 
+        # Оглушение ставит уже идущую зарядку на паузу ровно на один
+        # собственный ход владельца. Не уменьшаем таймер в этот проход.
+        if event.get("pause_next_tick"):
+            event["pause_next_tick"] = False
+            remaining.append(event)
+            continue
+
         # Зарядка начинается в момент действия бойца. Первый проход
         # обработчика может приходиться на ту же фазу, поэтому не
         # уменьшаем таймер и не разрешаем выстрелить в этот первый тик.
