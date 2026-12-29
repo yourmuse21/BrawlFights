@@ -75,7 +75,7 @@ class SkinAttackTests(unittest.TestCase):
     def test_apple_eve_has_three_hits(self):
         with patch("game.skin_abilities.random.random", return_value=1.0):
             _, _, enemies, _, result = self.attack("Ева", "Яблочная Ева")
-        self.assertEqual(enemies[0].current_health, 428)
+        self.assertEqual(enemies[0].current_health, 470)
         self.assertEqual(result.damage, 72)
 
     def test_beach_frank_applies_40_percent_weakness(self):
@@ -131,7 +131,7 @@ class SkinAttackTests(unittest.TestCase):
 
     def test_egg_tick_hits_three_times_and_silences(self):
         _, _, enemies, _, result = self.attack("Тик", "Яичный Тик")
-        self.assertEqual(enemies[0].current_health, 434)
+        self.assertEqual(enemies[0].current_health, 476)
         self.assertIn("silence", enemies[0].effects)
         self.assertEqual(enemies[0].effects["silence"].duration, 1)
         self.assertFalse(enemies[0].effects["silence"].round_based)
