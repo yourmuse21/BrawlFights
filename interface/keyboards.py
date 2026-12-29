@@ -5,12 +5,10 @@ def main_menu():
     return ReplyKeyboardMarkup(keyboard=[
         [KeyboardButton(text="Кампания"),KeyboardButton(text="Магазин")],
         [KeyboardButton(text="Профиль"),KeyboardButton(text="Бойцы")],
-        [KeyboardButton(text="Трофеи")],
         [KeyboardButton(text="Команда"),KeyboardButton(text="Экипировка")],
-        [KeyboardButton(text="Награды")],
-        [KeyboardButton(text="Инвентарь")],
-        [KeyboardButton(text="Продолжить бой")],
-        [KeyboardButton(text="Режимы")]],resize_keyboard=True,input_field_placeholder="Выберите раздел")
+        [KeyboardButton(text="Награды"),KeyboardButton(text="Инвентарь")],
+        [KeyboardButton(text="Продолжить бой"),KeyboardButton(text="Режимы")],
+        [KeyboardButton(text="Трофеи")]],resize_keyboard=True,input_field_placeholder="Выберите раздел")
 
 def tutorial_keyboard():
     return ReplyKeyboardMarkup(keyboard=[[KeyboardButton(text="Продолжить")]],resize_keyboard=True)
