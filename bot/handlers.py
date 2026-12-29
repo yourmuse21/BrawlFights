@@ -2625,7 +2625,7 @@ def _pvp_battle_text(battle, user_id):
     ]
 
     for side, title in ((own_side, "🟦 ТВОЯ КОМАНДА"), (enemy_side, "🟥 КОМАНДА СОПЕРНИКА")):
-        lines.append("\\n" + title)
+        lines.append("\n" + title)
         units = sorted(
             (u for u in battle.battle.units.values() if u.side == side and not u.is_summon),
             key=lambda u: (u.position, u.unit_id),
@@ -2658,12 +2658,12 @@ def _pvp_battle_text(battle, user_id):
                 f"❤️ {unit.current_health}/{unit.max_health} HP · клетка {position}{effect_text}"
             )
 
-    lines.append("\\n" + ("🟢 ТВОЙ ХОД" if current_id == user_id else "⌛ ХОД СОПЕРНИКА"))
+    lines.append("\n" + ("🟢 ТВОЙ ХОД" if current_id == user_id else "⌛ ХОД СОПЕРНИКА"))
     if current_id == user_id:
         lines.append("Выбери своего бойца на поле кнопками ниже.")
     else:
         lines.append("Ожидай действия соперника. Можно просматривать бойцов на поле.")
-    return "\\n".join(lines)
+    return "\n".join(lines)
 
 
 def _pvp_battle_markup(battle, user_id):
@@ -2872,7 +2872,7 @@ async def pvp_inspect_unit(c: CallbackQuery):
         from game.effect_display import format_effect_status
         effects = [format_effect_status(effect) for effect in unit.effects.values()]
         effects = [value for value in effects if value]
-        details += "\\n" + ("Эффекты: " + ", ".join(effects) if effects else "Эффекты: нет")
+        details += "\n" + ("Эффекты: " + ", ".join(effects) if effects else "Эффекты: нет")
     await c.answer(details, show_alert=True)
 
 
