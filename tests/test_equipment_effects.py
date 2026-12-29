@@ -1,5 +1,28 @@
 import unittest
+from pathlib import Path
 from game.battle import Battle, BattleUnit, Effect
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class EquipmentMessageMarkupTests(unittest.TestCase):
+    def test_equipment_message_edit_helper_parses_custom_emoji_as_html(self):
+        source = (ROOT / "bot" / "handlers.py").read_text(encoding="utf-8")
+        start = source.index("async def _edit_message(")
+        end = source.index("\n\nasync def _show_battle_result", start)
+        helper = source[start:end]
+        self.assertIn('if has_custom_emoji(text):', helper)
+        self.assertIn('parse_mode="HTML"', helper)
+
+    def test_equipment_screen_and_slot_views_use_html_parse_mode(self):
+        source = (ROOT / "bot" / "handlers.py").read_text(encoding="utf-8")
+        start = source.index('@router.message(F.text=="Экипировка")')
+        end = source.index('@router.callback_query(F.data.startswith("equip:"))', start)
+        equipment_views = source[start:end]
+        self.assertGreaterEqual(equipment_views.count('parse_mode="HTML"'), 3)
+        self.assertIn('await _edit_message(c.message,text,reply_markup=keyboard)', equipment_views)
+
 
 
 class EquipmentEffectTests(unittest.TestCase):
