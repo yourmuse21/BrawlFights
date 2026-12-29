@@ -2316,6 +2316,7 @@ async def _fighter_card_content(db_pool, user_id, fighter_id):
     if fighter is None:
         raise ValueError("Этого бойца нет в твоей коллекции.")
     from game.character_info import ability_lines, SKIN_ABILITIES
+    from database.queries import skin_shop_price
     rarity_names = {"common": "обычная", "rare": "редкая", "epic": "эпическая"}
     lines = [
         f"{fighter_emoji(fighter['name'], '👤', fighter.get('active_skin_name'))} <b>{fighter['name']}</b>",
@@ -2336,7 +2337,7 @@ async def _fighter_card_content(db_pool, user_id, fighter_id):
         lines.append("Для этого бойца пока нет скинов.")
     else:
         for skin in skins:
-            status = "надет" if skin["is_active"] else ("есть" if skin["is_owned"] else "50 💎")
+            status = "надет" if skin["is_active"] else ("есть" if skin["is_owned"] else f"{skin_shop_price(skin['name'])} 💎")
             lines.append(f"• {skin['name']} — {status}")
             # В skins.description хранится краткий пересказ A/Z; полные
             # описания ниже уже показывают те же способности без дублей.
@@ -2353,7 +2354,7 @@ async def _fighter_card_content(db_pool, user_id, fighter_id):
             )])
         elif not skin["is_owned"] and not skin["is_default"]:
             rows.append([InlineKeyboardButton(
-                text=f"Купить: {skin['name']} · 50 💎",
+                text=f"Купить: {skin['name']} · {skin_shop_price(skin['name'])} 💎",
                 callback_data=f"fighter_skin_buy:{fighter_id}:{skin['skin_id']}",
             )])
     rows.append([InlineKeyboardButton(text="↩️ К списку бойцов", callback_data="fightersback")])
@@ -2410,7 +2411,7 @@ async def fighter_skin_buy_callback(c:CallbackQuery,db_pool):
     try:
         _,fighter_id,skin_id=c.data.split(":",2)
         fighter_id,skin_id=int(fighter_id),int(skin_id)
-        await purchase_skin(db_pool,c.from_user.id,skin_id,50)
+        await purchase_skin(db_pool,c.from_user.id,skin_id)
         text,keyboard=await _fighter_card_content(db_pool,c.from_user.id,fighter_id)
         await c.answer("Скин куплен! Теперь его можно надеть.")
         await _edit_message(c.message,text,reply_markup=keyboard)
@@ -2427,6 +2428,7 @@ async def _shop_home_content(db_pool, user_id):
 
 async def _shop_category_content(db_pool, user_id, category):
     from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
+    from database.queries import skin_shop_price
     player = await get_player(db_pool, user_id)
     if category == "fighters":
         fighters = await get_shop_fighters(db_pool, user_id)
@@ -2440,8 +2442,8 @@ async def _shop_category_content(db_pool, user_id, category):
         return "\n".join(lines), InlineKeyboardMarkup(inline_keyboard=rows)
     if category == "skins":
         skins = [skin for skin in await get_skin_catalog(db_pool, user_id) if not skin["is_owned"]]
-        lines = [f"{emoji('scroll', '🎨')} <b>СКИНЫ</b>", f"Баланс: {emoji('gems', '💎')} {player['gems']}", f"Цена: 50 {emoji('gems', '💎')}"]
-        rows = [[InlineKeyboardButton(text=f"{skin['fighter_name']} · {skin['name']} · 50", icon_custom_emoji_id=EMOJI_IDS.get("gems"),
+        lines = [f"{emoji('scroll', '🎨')} <b>СКИНЫ</b>", f"Баланс: {emoji('gems', '💎')} {player['gems']}", "Обычные скины — 50 гемов; зимние эксклюзивы — 80 гемов."]
+        rows = [[InlineKeyboardButton(text=f"{skin['fighter_name']} · {skin['name']} · {skin_shop_price(skin['name'])}", icon_custom_emoji_id=EMOJI_IDS.get("gems"),
                     callback_data=f"shop:buyskin:{skin['skin_id']}")]
                 for skin in skins]
         if not skins:
@@ -2500,7 +2502,7 @@ async def shop_buy_fighter_callback(c: CallbackQuery, db_pool):
 async def shop_buy_skin_callback(c: CallbackQuery, db_pool):
     try:
         skin_id = int(c.data.rsplit(":", 1)[1])
-        await purchase_skin(db_pool, c.from_user.id, skin_id, 50)
+        await purchase_skin(db_pool, c.from_user.id, skin_id)
         text, keyboard = await _shop_category_content(db_pool, c.from_user.id, "skins")
         await c.answer("Скин куплен!")
         await _edit_message(c.message, text, reply_markup=keyboard)
