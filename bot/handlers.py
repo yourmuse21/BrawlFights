@@ -2561,7 +2561,7 @@ async def modes_screen(message: Message, db_pool):
     player = await get_player(db_pool, message.from_user.id)
     unlocked = int(player["campaign_level"]) if player else 1
     await message.answer(
-        "🎮 <b>РЕЖИМЫ</b>\\n\\nВыбери режим игры:",
+        "🎮 <b>РЕЖИМЫ</b>\n\nВыбери режим игры:",
         reply_markup=modes_keyboard(unlocked),
         parse_mode="HTML",
     )
@@ -2865,7 +2865,7 @@ async def pvp_inspect_unit(c: CallbackQuery):
     position = _pvp_unit_position(unit)
     status = "жив" if unit.is_alive else "выбыл"
     details = (
-        f"{fighter_emoji(unit.fighter_name, '👤', unit.skin_name)} {unit.fighter_name} · {side_label}\\n"
+        f"{fighter_emoji(unit.fighter_name, '👤', unit.skin_name)} {unit.fighter_name} · {side_label}\n"
         f"❤️ {unit.current_health}/{unit.max_health} HP · клетка {position} · {status}"
     )
     if unit.effects:
