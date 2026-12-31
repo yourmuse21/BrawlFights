@@ -45,6 +45,7 @@ def shop_keyboard():
         [InlineKeyboardButton(text="Бойцы", icon_custom_emoji_id=EMOJI_IDS.get("shelly"), callback_data="shop:fighters")],
         [InlineKeyboardButton(text="Скины", callback_data="shop:skins")],
         [InlineKeyboardButton(text="Ресурсы", icon_custom_emoji_id=EMOJI_IDS.get("gems"), callback_data="shop:resources")],
+        [InlineKeyboardButton(text="Подарок", icon_custom_emoji_id=EMOJI_IDS.get("new_year_gift"), callback_data="shop:gift")],
     ])
 
 
