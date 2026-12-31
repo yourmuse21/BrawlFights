@@ -71,6 +71,43 @@ async def grant_fighter(pool,user_id,fighter_name):
     async with pool.acquire() as c:
         async with c.transaction(): return await _grant_fighter(c,user_id,fighter_name)
 
+async def claim_new_year_gift(pool, user_id):
+    """Однократная атомарная выдача новогоднего бойца Айси и его скина."""
+    async with pool.acquire() as c:
+        async with c.transaction():
+            exists = await c.fetchval(
+                "SELECT user_id FROM players WHERE user_id=$1 FOR UPDATE", user_id
+            )
+            if exists is None:
+                raise PlayerNotFoundError("Игрок не найден.")
+            claimed = await c.fetchval(
+                """INSERT INTO player_gifts(user_id,gift_key)
+                   VALUES($1,'new_year_2027')
+                   ON CONFLICT(user_id,gift_key) DO NOTHING
+                   RETURNING user_id""",
+                user_id,
+            )
+            if claimed is None:
+                return False
+            fighter_id = await c.fetchval(
+                "SELECT fighter_id FROM fighters WHERE name='Айси'"
+            )
+            if fighter_id is None:
+                raise ValueError("Боец Айси отсутствует в каталоге.")
+            await _grant_fighter(c, user_id, "Айси")
+            skin_id = await c.fetchval(
+                "SELECT skin_id FROM skins WHERE fighter_id=$1 AND name='Пингвиненок Айси' AND is_default=FALSE",
+                fighter_id,
+            )
+            if skin_id is None:
+                raise ValueError("Скин «Пингвиненок Айси» отсутствует в каталоге.")
+            await c.execute(
+                "INSERT INTO player_skins(user_id,skin_id) VALUES($1,$2) ON CONFLICT DO NOTHING",
+                user_id, skin_id,
+            )
+            return True
+
+
 async def get_owned_fighters(pool,user_id):
     async with pool.acquire() as c:
         return await c.fetch("""SELECT pf.player_fighter_id,pf.level,pf.experience,pf.active_skin_id,
