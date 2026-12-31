@@ -768,7 +768,7 @@ async def _show_trophy_road(target, db_pool, user_id: int, edit: bool = False):
     if edit:
         await _edit_message(target, content, reply_markup=markup)
     else:
-        await target.answer(content, reply_markup=markup, parse_mode="HTML")
+        await target.answer(content, reply_markup=markup)
 
 
 @router.message(F.text=="Трофеи")
@@ -786,7 +786,7 @@ async def trophy_claim_callback(c: CallbackQuery, db_pool):
     label = _trophy_reward_label(reward["kind"], reward["value"])
     await c.answer(f"Награда за {milestone} трофеев получена!")
     await _show_trophy_road(c.message, db_pool, c.from_user.id, edit=True)
-    await c.message.answer(f"🎉 Получено: {label}", parse_mode="HTML")
+    await c.message.answer(f"🎉 Получено: {label}")
 
 
 @router.message(F.text=="Кампания")
@@ -1166,11 +1166,11 @@ async def confirm_placement(c: CallbackQuery, db_pool):
 
     # Отдельное сообщение гарантирует, что экран с боевыми действиями будет виден.
     try:
-        await c.bot.send_message(c.from_user.id, battle_text, reply_markup=keyboard, parse_mode="HTML")
+        await c.bot.send_message(c.from_user.id, battle_text, reply_markup=keyboard)
     except Exception:
         logger.exception("Не удалось отправить экран боя через bot.send_message")
         try:
-            await c.message.answer(battle_text, reply_markup=keyboard, parse_mode="HTML")
+            await c.message.answer(battle_text, reply_markup=keyboard)
         except Exception:
             logger.exception("Не удалось отправить экран боя через message.answer")
             raise
@@ -1490,7 +1490,7 @@ async def _edit_message(message: Message, text: str, reply_markup=None):
     """Редактирует сообщение; при отклонении Premium Emoji сохраняет доступные."""
     try:
         if has_custom_emoji(text):
-            await message.edit_text(text, reply_markup=reply_markup, parse_mode="HTML")
+            await message.edit_text(text, reply_markup=reply_markup)
         else:
             await message.edit_text(text, reply_markup=reply_markup)
     except TelegramBadRequest as exc:
@@ -2464,7 +2464,7 @@ async def _shop_category_content(db_pool, user_id, category):
 @router.message(F.text=="Магазин")
 async def shop(message:Message,db_pool):
     text, keyboard = await _shop_home_content(db_pool, message.from_user.id)
-    await message.answer(text, reply_markup=keyboard, parse_mode="HTML")
+    await message.answer(text, reply_markup=keyboard)
 
 
 @router.callback_query(F.data == "shop:home")
@@ -2485,7 +2485,7 @@ async def shop_new_year_gift_callback(c: CallbackQuery):
         [InlineKeyboardButton(text="↩️ В магазин", callback_data="shop:home")],
     ])
     await c.answer()
-    await _edit_message(c.message, text, reply_markup=keyboard, parse_mode="HTML")
+    await _edit_message(c.message, text, reply_markup=keyboard)
 
 
 @router.callback_query(F.data == "gift:claim")
@@ -2506,7 +2506,7 @@ async def claim_new_year_gift_callback(c: CallbackQuery, db_pool):
                 "С наступающим Новым годом!"
             )
             await c.answer("Этот подарок уже был получен.", show_alert=True)
-        await _edit_message(c.message, text, reply_markup=None, parse_mode="HTML")
+        await _edit_message(c.message, text, reply_markup=None)
     except Exception:
         logger.exception("Не удалось выдать новогодний подарок: user_id=%s", c.from_user.id)
         await c.answer("Не удалось выдать подарок. Попробуй ещё раз позже.", show_alert=True)
@@ -2880,11 +2880,11 @@ async def _pvp_publish_match(match, bot):
         target = pvp_runtime.messages.get(uid)
         if target:
             try:
-                await bot.edit_message_text(text, chat_id=target[0], message_id=target[1], reply_markup=markup, parse_mode="HTML")
+                await bot.edit_message_text(text, chat_id=target[0], message_id=target[1], reply_markup=markup)
                 continue
             except Exception:
                 pass
-        message = await bot.send_message(uid, text, reply_markup=markup, parse_mode="HTML")
+        message = await bot.send_message(uid, text, reply_markup=markup)
         pvp_runtime.attach_message(uid, uid, message.message_id, bot)
 
 
@@ -2907,7 +2907,7 @@ async def _pvp_refresh_match(match, bot):
         else:
             continue
         try:
-            await bot.edit_message_text(text, chat_id=target[0], message_id=target[1], reply_markup=markup, parse_mode="HTML")
+            await bot.edit_message_text(text, chat_id=target[0], message_id=target[1], reply_markup=markup)
         except Exception:
             logger.debug("Не удалось обновить PvP-экран %s", uid, exc_info=True)
 
@@ -3329,7 +3329,7 @@ async def _show_team_slots(message, db_pool, user_id: int, edit: bool = False):
     if edit:
         await _edit_message(message, text, reply_markup=markup)
     else:
-        await message.answer(text, reply_markup=markup, parse_mode="HTML")
+        await message.answer(text, reply_markup=markup)
 
 
 @router.callback_query(F.data.startswith("teamslot:"))
@@ -3417,7 +3417,7 @@ async def continue_battle_handler(message: Message, db_pool):
             return await message.answer("Активного боя нет.", reply_markup=main_menu())
 
         if session.battle.is_finished:
-            battle_message = await message.answer(_battle_text(session), parse_mode="HTML")
+            battle_message = await message.answer(_battle_text(session))
             return await _resolve_finished_battle(battle_message, user_id, db_pool, session)
 
         if not session.placement_complete:
@@ -3446,7 +3446,7 @@ async def inventory_screen(message:Message,db_pool):
     equipment=await get_equipment(db_pool,message.from_user.id)
     other_items=await get_inventory(db_pool,message.from_user.id)
     if not equipment and not other_items:
-        return await message.answer(f"{emoji('inventory', '🎒')} Инвентарь пока пуст. Экипировку можно получить из Starr Drop и наград кампании.", parse_mode="HTML")
+        return await message.answer(f"{emoji('inventory', '🎒')} Инвентарь пока пуст. Экипировку можно получить из Starr Drop и наград кампании.")
     rows=[]
     lines=[f"{emoji('inventory', '🎒')} <b>ИНВЕНТАРЬ ЭКИПИРОВКИ</b>", "Выбери предмет, чтобы посмотреть характеристики и улучшить его за монеты."]
     rarity={"common":"Обычное","rare":"Редкое","epic":"Эпическое"}
