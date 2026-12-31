@@ -7,7 +7,7 @@ from html import escape
 import re
 from database.queries import (register_player,get_player,get_tutorial_progress,set_tutorial_step,
     complete_tutorial,get_owned_fighters,get_campaign_progress,complete_campaign_level,
-    purchase_fighter,InsufficientFundsError,get_team,set_team_slot,clear_team_slot,get_equipment,equip_item,upgrade_equipment,record_campaign_win,get_daily_stats,get_pending_campaign_starr_drops,get_pending_daily_starr_drops,open_campaign_starr_drop,get_team_battle_stats,get_skin_catalog,get_fighter_skin_options,purchase_skin,set_active_skin,save_active_battle,load_active_battle,delete_active_battle,get_inventory,reset_player_progress,grant_lucky_starr_drop,add_currency,get_shop_fighters,exchange_currency,purchase_starr_drop,grant_fighter)
+    purchase_fighter,InsufficientFundsError,get_team,set_team_slot,clear_team_slot,get_equipment,equip_item,upgrade_equipment,record_campaign_win,get_daily_stats,get_pending_campaign_starr_drops,get_pending_daily_starr_drops,open_campaign_starr_drop,get_team_battle_stats,get_skin_catalog,get_fighter_skin_options,purchase_skin,set_active_skin,save_active_battle,load_active_battle,delete_active_battle,get_inventory,reset_player_progress,grant_lucky_starr_drop,add_currency,get_shop_fighters,exchange_currency,purchase_starr_drop,grant_fighter,claim_new_year_gift)
 from interface.keyboards import main_menu,tutorial_keyboard,campaign_keyboard,targets_keyboard,shop_keyboard,modes_keyboard
 from game.session import sessions
 from game.pvp_runtime import pvp_runtime
@@ -2472,6 +2472,44 @@ async def shop_home_callback(c: CallbackQuery, db_pool):
     text, keyboard = await _shop_home_content(db_pool, c.from_user.id)
     await c.answer()
     await _edit_message(c.message, text, reply_markup=keyboard)
+
+
+@router.callback_query(F.data == "shop:gift")
+async def shop_new_year_gift_callback(c: CallbackQuery):
+    text = (
+        f"{emoji('new_year_greeting', '🎄')} <b>С наступающим новым годом!</b>\n\n"
+        "Растопите свои сердца и заморозьте врага снежками вместе с нашим подарком!"
+    )
+    keyboard = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="Забрать", callback_data="gift:claim")],
+        [InlineKeyboardButton(text="↩️ В магазин", callback_data="shop:home")],
+    ])
+    await c.answer()
+    await _edit_message(c.message, text, reply_markup=keyboard)
+
+
+@router.callback_query(F.data == "gift:claim")
+async def claim_new_year_gift_callback(c: CallbackQuery, db_pool):
+    try:
+        granted = await claim_new_year_gift(db_pool, c.from_user.id)
+        if granted:
+            text = (
+                f"{fighter_emoji('Айси', '🐧')} <b>Новогодний подарок получен!</b>\n\n"
+                "В твою коллекцию добавлены боец Айси и скин «Пингвинёнок Айси». "
+                "С наступающим Новым годом!"
+            )
+            await c.answer("Подарок получен!")
+        else:
+            text = (
+                f"{fighter_emoji('Айси', '🐧')} <b>Ты уже забрал новогодний подарок.</b>\n\n"
+                "Айси и скин «Пингвинёнок Айси» уже должны быть в твоей коллекции. "
+                "С наступающим Новым годом!"
+            )
+            await c.answer("Этот подарок уже был получен.", show_alert=True)
+        await _edit_message(c.message, text, reply_markup=None)
+    except Exception:
+        logger.exception("Не удалось выдать новогодний подарок: user_id=%s", c.from_user.id)
+        await c.answer("Не удалось выдать подарок. Попробуй ещё раз позже.", show_alert=True)
 
 
 @router.callback_query(F.data.in_({"shop:fighters", "shop:skins", "shop:resources"}))
